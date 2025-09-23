@@ -18,9 +18,8 @@ export const parseToken = (token: Buffer): ParsedToken | null => {
   const scopeType = token.readUInt8(9);
   const scopeId = token.readUInt32LE(10);
   const nonce = token.subarray(14, 20);
-  const bind32 = token.readUInt32LE(20);
-  const tag = token.subarray(24, 36);
-  const payload = token.subarray(0, 24);
+  const tag = token.subarray(20, 32);
+  const payload = token.subarray(0, 20);
 
   return {
     header,
@@ -31,7 +30,6 @@ export const parseToken = (token: Buffer): ParsedToken | null => {
     scopeType,
     scopeId,
     nonce,
-    bind32,
     tag,
     payload,
   };

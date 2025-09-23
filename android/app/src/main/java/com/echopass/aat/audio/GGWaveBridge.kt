@@ -8,4 +8,5 @@ object GGWaveBridge {
     const val PROTOCOL_AUDIBLE_FAST = 1
 
     external fun encodeToken(token: ByteArray, sampleRate: Int, protocolId: Int, volume: Int): ShortArray
+    external fun decodeMessage(samples: ShortArray, sampleRate: Int, protocolId: Int): ByteArray
 }

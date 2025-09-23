@@ -25,7 +25,7 @@ export function AdminPanel() {
       setError(null);
       const response = await listUsers();
       setUsers(response.users);
-    } catch (err) {
+    } catch {
       setError('Не удалось загрузить список пользователей.');
     }
   };
@@ -52,9 +52,11 @@ export function AdminPanel() {
       });
       setUsers((prev) => [...prev, created]);
       setForm(emptyForm);
-    } catch (err) {
+    } catch (error: unknown) {
       setError(
-        err instanceof Error ? err.message : 'Ошибка при создании пользователя. Повторите позже.',
+        error instanceof Error
+          ? error.message
+          : 'Ошибка при создании пользователя. Повторите позже.',
       );
     } finally {
       setLoading(false);
@@ -66,7 +68,7 @@ export function AdminPanel() {
       await navigator.clipboard.writeText(code);
       setCopyMessage('Код скопирован. Вставьте его в мобильное приложение.');
       setTimeout(() => setCopyMessage(null), 3000);
-    } catch (err) {
+    } catch {
       setError('Не удалось скопировать код. Скопируйте вручную.');
     }
   };

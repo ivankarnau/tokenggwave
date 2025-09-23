@@ -1,4 +1,4 @@
-export const TOKEN_TOTAL_LENGTH = 36;
+export const TOKEN_TOTAL_LENGTH = 32;
 export const TOKEN_HEADER_VERSION = 1;
 export const TOKEN_TYPE_WEB_LOGIN = 1;
 export const TOKEN_SCOPE_SITE = 1;
@@ -10,9 +10,7 @@ export type VerifyError =
   | 'scope_mismatch'
   | 'tag'
   | 'tslot_window'
-  | 'bind32_mismatch'
-  | 'replay'
-  | 'challenge_expired';
+  | 'replay';
 
 export interface ParsedToken {
   header: number;
@@ -23,15 +21,8 @@ export interface ParsedToken {
   scopeType: number;
   scopeId: number;
   nonce: Buffer;
-  bind32: number;
   tag: Buffer;
   payload: Buffer;
-}
-
-export interface Challenge {
-  id: string;
-  challengeId: number;
-  expiresAt: number;
 }
 
 export interface UserRecord {

@@ -1,21 +1,26 @@
 <resources>
     <string name="app_name">EchoPass AAT</string>
-    <string name="challenge_hint">Введите challenge, показанный на экране</string>
-    <string name="play_token">Проиграть токен</string>
-    <string name="last_token_label">Последний токен (base64)</string>
-    <string name="main_steps">1. Получите challenge на сайте и убедитесь, что ноутбук слушает микрофон.
-2. Проверьте, что в приложении выбран верный профиль пользователя.
-3. Введите challenge, нажмите кнопку и поднесите телефон к микрофону.</string>
-    <string name="profile_default_title">Активный профиль: EchoPass Demo</string>
-    <string name="profile_default_scope">userId: demo-user · kid: 13371337 · scopeId: 1</string>
-    <string name="profile_manage_hint">Профиль определяет ключи подписи токена. При необходимости импортируйте новый код.</string>
-    <string name="profile_manage_button">Импортировать профиль</string>
-    <string name="profile_active">Активный профиль: %1$s</string>
-    <string name="profile_scope">userId: %1$s · kid: %2$d · scopeId: %3$d</string>
+    <string name="app_tagline">Авторизация по звуку</string>
+    <string name="illustration_wave">Анимация акустической волны</string>
+    <string name="profile_default_title">Активный профиль</string>
+    <string name="profile_overview">Импортируйте код профиля один раз — дальше токены выпускаются оффлайн.</string>
+    <string name="profile_overview_secondary">Профиль %1$s готов к генерации токенов.</string>
+    <string name="profile_manage_button">Импортировать новый профиль</string>
     <string name="profile_dialog_title">Импорт профиля</string>
-    <string name="profile_dialog_hint">Вставьте provisioning-код из админ-панели сайта.</string>
-    <string name="profile_dialog_error">Не удалось распознать код. Убедитесь, что вставили строку полностью.</string>
+    <string name="profile_dialog_hint">Вставьте provisioning-код, сгенерированный на сайте EchoPass.</string>
+    <string name="profile_dialog_error">Не удалось распознать код. Проверьте, что вставили строку полностью.</string>
     <string name="profile_dialog_save">Сохранить</string>
     <string name="profile_dialog_placeholder">Вставьте код вида eyJ1c2VySWQiOi...</string>
     <string name="profile_updated">Профиль обновлен: %1$s</string>
+    <string name="action_authorize">Авторизоваться по звуку</string>
+    <string name="status_idle">Нажмите кнопку, когда страница входа начнёт прослушивание.</string>
+    <string name="status_preparing">Готовим токен для текущего окна времени…</string>
+    <string name="status_playing">Передаём токен (~2 секунды). Держите телефон рядом с микрофоном ноутбука.</string>
+    <string name="status_success">Сигнал отправлен. Проверьте подтверждение на сайте.</string>
+    <string name="status_error">Не удалось воспроизвести токен. Попробуйте ещё раз.</string>
+    <string name="warning_volume">Включите медиагромкость, чтобы воспроизвести токен.</string>
+    <string name="hints_title">Как получить уверенный вход</string>
+    <string name="hint_sync">1. На сайте нажмите «Войти по звуку» — он слушает микрофон около 12 секунд.</string>
+    <string name="hint_distance">2. Держите телефон на расстоянии 10–30 см и включите медиагромкость.</string>
+    <string name="hint_repeat">3. Если сайт не услышал токен, повторите и уменьшите фоновые шумы.</string>
 </resources>
