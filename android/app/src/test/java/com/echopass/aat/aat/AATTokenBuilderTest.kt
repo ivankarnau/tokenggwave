@@ -14,7 +14,7 @@ import org.junit.Test
 class AATTokenBuilderTest {
     @Test
     fun `buildToken produces deterministic output with fixed random`() {
-        val seed = Base64.getDecoder().decode("pdtgqZMTREOrutZssKp6ugPBI9KEhLHDbVhDz2AdXWI=")
+        val seed = Base64.getDecoder().decode("GH5rkHzq3Pfr8RHNydAAbyR8PFbIOLrTjWDzc7LjV/M=")
         val profile = DeviceProfile(
             userId = "demo-user",
             kid = 13371337u,

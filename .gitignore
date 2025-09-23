@@ -10,6 +10,7 @@ compile_commands.json
 .DS_Store
 backend/node_modules
 backend/dist
+backend/data/users.json
 web/node_modules
 web/dist
 android/.gradle

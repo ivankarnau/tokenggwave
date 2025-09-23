@@ -51,7 +51,7 @@
                 android:id="@+id/profileTitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/profile_default_title"
+                android:text="@string/profile_missing_title"
                 android:textColor="@color/on_surface"
                 android:textSize="16sp"
                 android:textStyle="bold" />
@@ -61,7 +61,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="@string/profile_default_scope"
+                android:text="@string/profile_missing_scope"
                 android:textColor="@color/on_surface"
                 android:textSize="13sp" />
 

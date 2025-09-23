@@ -5,11 +5,11 @@ import { createApp } from '../index';
 import { config } from '../config';
 import { buildWebLoginToken } from './helpers/tokenFactory';
 
-const usersFixture = path.resolve(__dirname, '../../data/users.json');
+const usersFixture = path.resolve(__dirname, '../../data/users.sample.json');
 config.storage.usersFile = usersFixture;
 
 describe('AAT routes', () => {
-  const seedB64 = 'pdtgqZMTREOrutZssKp6ugPBI9KEhLHDbVhDz2AdXWI=';
+  const seedB64 = 'GH5rkHzq3Pfr8RHNydAAbyR8PFbIOLrTjWDzc7LjV/M=';
 
   beforeEach(() => {
     vi.useFakeTimers();

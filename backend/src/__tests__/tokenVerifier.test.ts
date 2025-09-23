@@ -11,7 +11,7 @@ import { config } from '../config';
 import { buildWebLoginToken } from './helpers/tokenFactory';
 
 describe('TokenVerifier', () => {
-  const seedB64 = 'pdtgqZMTREOrutZssKp6ugPBI9KEhLHDbVhDz2AdXWI=';
+  const seedB64 = 'GH5rkHzq3Pfr8RHNydAAbyR8PFbIOLrTjWDzc7LjV/M=';
   let tmpFile: string;
 
   beforeAll(async () => {
@@ -43,7 +43,7 @@ describe('TokenVerifier', () => {
     const challengeService = new ChallengeService(config.challengeTtlSeconds);
     const replayCache = new ReplayCache(180);
     const limiter = new ChallengeRateLimiter(10, config.challengeTtlSeconds);
-    const userRegistry = new UserRegistry(tmpFile);
+    const userRegistry = new UserRegistry(tmpFile, config.secrets.usersEncryptionKey);
     await userRegistry.load();
     const verifier = new TokenVerifier(challengeService, replayCache, limiter, userRegistry);
 
@@ -70,7 +70,7 @@ describe('TokenVerifier', () => {
     const challengeService = new ChallengeService(config.challengeTtlSeconds);
     const replayCache = new ReplayCache(180);
     const limiter = new ChallengeRateLimiter(10, config.challengeTtlSeconds);
-    const userRegistry = new UserRegistry(tmpFile);
+    const userRegistry = new UserRegistry(tmpFile, config.secrets.usersEncryptionKey);
     await userRegistry.load();
     const verifier = new TokenVerifier(challengeService, replayCache, limiter, userRegistry);
 
@@ -96,7 +96,7 @@ describe('TokenVerifier', () => {
     const challengeService = new ChallengeService(config.challengeTtlSeconds);
     const replayCache = new ReplayCache(180);
     const limiter = new ChallengeRateLimiter(10, config.challengeTtlSeconds);
-    const userRegistry = new UserRegistry(tmpFile);
+    const userRegistry = new UserRegistry(tmpFile, config.secrets.usersEncryptionKey);
     await userRegistry.load();
     const verifier = new TokenVerifier(challengeService, replayCache, limiter, userRegistry);
 
@@ -124,7 +124,7 @@ describe('TokenVerifier', () => {
     const challengeService = new ChallengeService(config.challengeTtlSeconds);
     const replayCache = new ReplayCache(180);
     const limiter = new ChallengeRateLimiter(10, config.challengeTtlSeconds);
-    const userRegistry = new UserRegistry(tmpFile);
+    const userRegistry = new UserRegistry(tmpFile, config.secrets.usersEncryptionKey);
     await userRegistry.load();
     const verifier = new TokenVerifier(challengeService, replayCache, limiter, userRegistry);
 

@@ -53,7 +53,10 @@ const createApp = async () => {
     config.rateLimitPerChallenge,
     config.challengeTtlSeconds,
   );
-  const userRegistry = new UserRegistry(config.storage.usersFile);
+  const userRegistry = new UserRegistry(
+    config.storage.usersFile,
+    config.secrets.usersEncryptionKey,
+  );
   await userRegistry.load();
   const tokenVerifier = new TokenVerifier(
     challengeService,
