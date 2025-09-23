@@ -27,8 +27,11 @@ npm run dev        # режим разработки (ts-node-dev)
 npm run build && npm run start
 ```
 
-Файл `backend/.env.example` содержит все переменные. По умолчанию данные пользователей
-хранятся в `backend/data/users.json`; путь можно переопределить переменной `USERS_FILE`.
+Перед запуском скопируйте `.env.example` в `.env` и заполните обязательные переменные:
+`COOKIE_SECRET`, `USERS_FILE` (путь до рабочего `users.json`) и
+`USERS_ENCRYPTION_KEY` (32 байта в base64). В репозитории оставлен только
+пример `backend/data/users.sample.json` с зашифрованными демо-записями — реальный
+`users.json` храните вне Git (он добавлен в `.gitignore`).
 
 ### 2. Web listener + админ-панель (`http://localhost:5173`)
 
@@ -63,8 +66,28 @@ npm run dev
 4. Скопируйте код кнопкой «Скопировать» и передайте его владельцу телефона.
 
 Provisioning-код содержит `userId`, `kid`, `scopeId`, `scopeType` и seed в Base64. Его нужно
-один раз импортировать на мобильном устройстве. Все созданные пользователи сохраняются в
-`data/users.json` и автоматически подхватываются бэкендом.
+один раз импортировать на мобильном устройстве. На сервере записи автоматически
+шифруются и сохраняются в файле, указанном в `USERS_FILE`.
+
+### Загрузка seed из секрет-хранилища
+
+* **HashiCorp Vault**:
+  ```bash
+  vault kv get -field=users_json secret/aat/users > backend/data/users.json
+  vault kv get -field=users_key secret/aat/users > backend/.secrets/users_key.b64
+  echo "USERS_FILE=./data/users.json" >> backend/.env
+  echo "USERS_ENCRYPTION_KEY=$(cat backend/.secrets/users_key.b64)" >> backend/.env
+  ```
+* **Google Cloud KMS / AWS KMS** — храните зашифрованный архив с
+  `users.json`. Для загрузки выполните:
+  ```bash
+  gcloud kms decrypt \  # либо aws kms decrypt
+    --ciphertext-file=seed.enc \
+    --plaintext-file=backend/data/users.json \
+    --location=global --keyring=aat --key=users
+  ```
+  Ключ расшифровки (`USERS_ENCRYPTION_KEY`) храните в том же KMS и
+  подтягивайте в `.env` через CI/CD.
 
 ## Настройка приложения EchoPass на Android
 
@@ -106,7 +129,9 @@ Provisioning-код содержит `userId`, `kid`, `scopeId`, `scopeType` и 
   анти-replay по `(kid, scopeId, tslot, nonce)`, HMAC-SHA256 (trunc96).
 * `/admin/users` позволяет просматривать и создавать пользователей (для демо без авторизации).
 * Сессии — server-side, хранятся в памяти (TTL 15 минут), cookie `Secure+HttpOnly`.
-* Android-приложение хранит профиль в `SharedPreferences`; seed можно перенести в Keystore.
+* `UserRegistry` шифрует seed при записи на диск (AES-256-GCM, ключ — `USERS_ENCRYPTION_KEY`).
+* Android-приложение хранит профиль в `EncryptedSharedPreferences` и дополнительно
+  шифрует seed перед сохранением (MasterKey/AES-GCM + миграция со старых данных).
 
 ## Лицензия
 

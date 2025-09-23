@@ -1,10 +1,10 @@
 import fs from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { UserRecord } from '../types/aat';
 
-const userSchema = z.object({
+const legacyUserSchema = z.object({
   userId: z.string(),
   displayName: z.string().optional(),
   kid: z.number().int().nonnegative(),
@@ -13,22 +13,45 @@ const userSchema = z.object({
   seedB64: z.string(),
 });
 
+const persistedUserSchema = legacyUserSchema.extend({
+  seedEnc: z.string(),
+}).omit({ seedB64: true });
+
+type LegacyUser = z.infer<typeof legacyUserSchema>;
+type PersistedUser = z.infer<typeof persistedUserSchema>;
+
 export class UserRegistry {
   private readonly usersByKid = new Map<number, UserRecord>();
   private readonly usersByUserId = new Map<string, UserRecord>();
   private loaded = false;
 
-  constructor(private readonly filePath: string) {}
+  private static readonly ivLength = 12;
+  private static readonly authTagLength = 16;
+
+  constructor(private readonly filePath: string, private readonly encryptionKey: Buffer) {
+    if (encryptionKey.length !== 32) {
+      throw new Error('invalid_user_seed_key');
+    }
+  }
 
   async load(): Promise<void> {
     if (this.loaded) {
       return;
     }
 
-    let parsed: z.infer<typeof userSchema>[] = [];
+    let parsed: Array<PersistedUser | LegacyUser> = [];
+    let sawLegacyFormat = false;
     try {
       const contents = await fs.readFile(this.filePath, 'utf-8');
-      parsed = z.array(userSchema).parse(JSON.parse(contents));
+      const raw = JSON.parse(contents);
+      const parse = z
+        .array(z.union([persistedUserSchema, legacyUserSchema]))
+        .safeParse(raw);
+      if (!parse.success) {
+        throw parse.error;
+      }
+      parsed = parse.data;
+      sawLegacyFormat = parsed.some((entry) => 'seedB64' in entry);
     } catch (err) {
       if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
         throw err;
@@ -36,9 +59,14 @@ export class UserRegistry {
       await this.persist();
     }
 
-    this.replaceAll(parsed);
+    const normalized = parsed.map((entry) => this.toUserRecord(entry));
+    this.replaceAll(normalized);
 
     this.loaded = true;
+
+    if (sawLegacyFormat && normalized.length > 0) {
+      await this.persist();
+    }
   }
 
   getByKid(kid: number): UserRecord | undefined {
@@ -83,7 +111,7 @@ export class UserRegistry {
     return { ...record };
   }
 
-  private replaceAll(entries: z.infer<typeof userSchema>[]): void {
+  private replaceAll(entries: UserRecord[]): void {
     this.usersByKid.clear();
     this.usersByUserId.clear();
     for (const entry of entries) {
@@ -109,7 +137,7 @@ export class UserRegistry {
           kid: record.kid,
           scopeType: record.scopeType,
           scopeId: record.scopeId,
-          seedB64: record.seedB64,
+          seedEnc: this.encryptSeed(record.seedB64),
         };
         if (record.displayName) {
           return { ...base, displayName: record.displayName };
@@ -119,6 +147,56 @@ export class UserRegistry {
 
     await fs.mkdir(dirname(this.filePath), { recursive: true });
     await fs.writeFile(this.filePath, `${JSON.stringify(entries, null, 2)}\n`);
+  }
+
+  private toUserRecord(entry: PersistedUser | LegacyUser): UserRecord {
+    const base = {
+      userId: entry.userId,
+      displayName: entry.displayName,
+      kid: entry.kid,
+      scopeType: entry.scopeType,
+      scopeId: entry.scopeId,
+    };
+
+    if ('seedEnc' in entry) {
+      return {
+        ...base,
+        seedB64: this.decryptSeed(entry.seedEnc),
+      };
+    }
+
+    return {
+      ...base,
+      seedB64: entry.seedB64,
+    };
+  }
+
+  private encryptSeed(seedB64: string): string {
+    const iv = randomBytes(UserRegistry.ivLength);
+    const cipher = createCipheriv('aes-256-gcm', this.encryptionKey, iv);
+    const ciphertext = Buffer.concat([
+      cipher.update(Buffer.from(seedB64, 'base64')),
+      cipher.final(),
+    ]);
+    const tag = cipher.getAuthTag();
+    return Buffer.concat([iv, tag, ciphertext]).toString('base64');
+  }
+
+  private decryptSeed(payload: string): string {
+    const data = Buffer.from(payload, 'base64');
+    if (data.length <= UserRegistry.ivLength + UserRegistry.authTagLength) {
+      throw new Error('invalid_seed_payload');
+    }
+    const iv = data.subarray(0, UserRegistry.ivLength);
+    const tag = data.subarray(
+      UserRegistry.ivLength,
+      UserRegistry.ivLength + UserRegistry.authTagLength,
+    );
+    const ciphertext = data.subarray(UserRegistry.ivLength + UserRegistry.authTagLength);
+    const decipher = createDecipheriv('aes-256-gcm', this.encryptionKey, iv);
+    decipher.setAuthTag(tag);
+    const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return plaintext.toString('base64');
   }
 
   private generateUniqueKid(): number {

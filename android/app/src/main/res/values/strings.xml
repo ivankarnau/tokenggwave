@@ -6,8 +6,8 @@
     <string name="main_steps">1. Получите challenge на сайте и убедитесь, что ноутбук слушает микрофон.
 2. Проверьте, что в приложении выбран верный профиль пользователя.
 3. Введите challenge, нажмите кнопку и поднесите телефон к микрофону.</string>
-    <string name="profile_default_title">Активный профиль: EchoPass Demo</string>
-    <string name="profile_default_scope">userId: demo-user · kid: 13371337 · scopeId: 1</string>
+    <string name="profile_missing_title">Профиль не настроен</string>
+    <string name="profile_missing_scope">Импортируйте provisioning-код, чтобы активировать токены.</string>
     <string name="profile_manage_hint">Профиль определяет ключи подписи токена. При необходимости импортируйте новый код.</string>
     <string name="profile_manage_button">Импортировать профиль</string>
     <string name="profile_active">Активный профиль: %1$s</string>
@@ -18,4 +18,6 @@
     <string name="profile_dialog_save">Сохранить</string>
     <string name="profile_dialog_placeholder">Вставьте код вида eyJ1c2VySWQiOi...</string>
     <string name="profile_updated">Профиль обновлен: %1$s</string>
+    <string name="profile_required_status">Импортируйте профиль, чтобы воспроизводить токены.</string>
+    <string name="profile_required_toast">Сначала импортируйте профиль.</string>
 </resources>

@@ -17,8 +17,7 @@ import kotlin.math.roundToInt
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var deviceRepository: DeviceRepository
-    private lateinit var currentProfile: DeviceProfile
-    private lateinit var tokenBuilder: AATTokenBuilder
+    private var tokenBuilder: AATTokenBuilder? = null
     private lateinit var tokenPlayer: TokenPlayer
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,13 +26,19 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         deviceRepository = DeviceRepository(this)
-        currentProfile = deviceRepository.getActiveProfile()
-        tokenBuilder = AATTokenBuilder(currentProfile)
+        val restoredProfile = deviceRepository.getActiveProfile()
+        if (restoredProfile != null) {
+            activateProfile(restoredProfile, persist = false, showNotification = false)
+        } else {
+            updateProfileUi(null)
+            binding.playButton.isEnabled = false
+            binding.statusText.text = getString(R.string.profile_required_status)
+        }
         tokenPlayer = TokenPlayer(SAMPLE_RATE)
 
-        updateProfileUi(currentProfile)
-
-        binding.statusText.text = getString(R.string.challenge_hint)
+        if (restoredProfile != null) {
+            binding.statusText.text = getString(R.string.challenge_hint)
+        }
 
         // ✅ Настраиваем слайдер здесь (перенос из XML)
         binding.volumeSlider.valueFrom = 20f
@@ -61,6 +66,13 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun playToken() {
+        val builder = tokenBuilder
+        if (builder == null) {
+            binding.statusText.text = getString(R.string.profile_required_status)
+            Snackbar.make(binding.root, R.string.profile_required_toast, Snackbar.LENGTH_LONG).show()
+            return
+        }
+
         val challengeInput = binding.challengeEditText.text?.toString().orEmpty()
         val challenge = ChallengeParser.parse(challengeInput)
         if (challenge == null) {
@@ -70,7 +82,7 @@ class MainActivity : AppCompatActivity() {
         binding.challengeInputLayout.error = null
 
         binding.statusText.text = "Формируем токен..."
-        val token = tokenBuilder.buildToken(challenge)
+        val token = builder.buildToken(challenge)
         val tokenB64 = Base64.encodeToString(token, Base64.NO_WRAP)
         binding.lastToken.text = getString(R.string.last_token_label) + "\n" + tokenB64
 
@@ -126,23 +138,36 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyProfile(profile: DeviceProfile) {
-        currentProfile = profile
-        tokenBuilder = AATTokenBuilder(profile)
-        val seedB64 = Base64.encodeToString(profile.seed, Base64.NO_WRAP)
-        deviceRepository.saveProfile(profile, seedB64)
-        updateProfileUi(profile)
-        binding.statusText.text = getString(R.string.challenge_hint)
-        Snackbar.make(
-            binding.root,
-            getString(
-                R.string.profile_updated,
-                profile.displayName ?: profile.userId,
-            ),
-            Snackbar.LENGTH_LONG,
-        ).show()
+        activateProfile(profile, persist = true, showNotification = true)
     }
 
-    private fun updateProfileUi(profile: DeviceProfile) {
+    private fun activateProfile(profile: DeviceProfile, persist: Boolean, showNotification: Boolean) {
+        tokenBuilder = AATTokenBuilder(profile)
+        if (persist) {
+            deviceRepository.saveProfile(profile)
+        }
+        updateProfileUi(profile)
+        binding.playButton.isEnabled = true
+        binding.statusText.text = getString(R.string.challenge_hint)
+        if (showNotification) {
+            Snackbar.make(
+                binding.root,
+                getString(
+                    R.string.profile_updated,
+                    profile.displayName ?: profile.userId,
+                ),
+                Snackbar.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    private fun updateProfileUi(profile: DeviceProfile?) {
+        if (profile == null) {
+            binding.profileTitle.text = getString(R.string.profile_missing_title)
+            binding.profileDetails.text = getString(R.string.profile_missing_scope)
+            return
+        }
+
         val label = profile.displayName ?: profile.userId
         binding.profileTitle.text = getString(R.string.profile_active, label)
         binding.profileDetails.text = getString(

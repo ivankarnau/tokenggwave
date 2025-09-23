@@ -1,0 +1,18 @@
+[
+  {
+    "userId": "demo-user",
+    "displayName": "EchoPass Demo",
+    "kid": 13371337,
+    "scopeType": 1,
+    "scopeId": 1,
+    "seedEnc": "AAECAwQFBgcICQoLVpJHOUJn3ezNmp5hibqpQBuxz8Wje/BBqMhcwpz6ahNI9iyP0rbx88XW7DGP+pPI"
+  },
+  {
+    "userId": "sample-admin",
+    "displayName": "Sample Admin",
+    "kid": 987654321,
+    "scopeType": 1,
+    "scopeId": 1,
+    "seedEnc": "DA0ODxAREhMUFRYX5diNka+DwmTcBjvOtTGR1VjfpZHUzVRJ/xVswjeHUCUR9o9L6DE+d6UkzzzevERu"
+  }
+]

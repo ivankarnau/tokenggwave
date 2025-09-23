@@ -21,7 +21,7 @@ describe('admin routes', () => {
     usersFile = path.join(tmpDir, 'users.json');
     config.scopeId = 4242;
     config.scopeType = TOKEN_SCOPE_SITE;
-    const registry = new UserRegistry(usersFile);
+    const registry = new UserRegistry(usersFile, config.secrets.usersEncryptionKey);
     app = express();
     app.use(express.json());
     app.use('/admin', createAdminRouter(registry, config.scopeId, config.scopeType));

@@ -4,47 +4,83 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const toInt = (value: string | undefined, fallback: number): number => {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-};
-
 const toArray = (value: string | undefined): string[] =>
   (value ?? '')
     .split(',')
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
 
+const requireEnv = (key: string): string => {
+  const value = process.env[key];
+  if (typeof value === 'string' && value.length > 0) {
+    return value;
+  }
+  throw new Error(`Environment variable ${key} is required`);
+};
+
+const requireInt = (key: string): number => {
+  const raw = requireEnv(key);
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`Environment variable ${key} must be a finite number`);
+  }
+  return parsed;
+};
+
 const resolveUsersFile = (): string => {
-  if (process.env.USERS_FILE) {
-    return path.resolve(process.env.USERS_FILE);
+  const target = path.resolve(requireEnv('USERS_FILE'));
+  if (!fs.existsSync(target)) {
+    throw new Error(`USERS_FILE points to missing file: ${target}`);
   }
+  return target;
+};
 
-  const cwdPath = path.resolve(process.cwd(), 'data/users.json');
-  if (fs.existsSync(cwdPath)) {
-    return cwdPath;
+const resolveUsersEncryptionKey = (): Buffer => {
+  const raw = requireEnv('USERS_ENCRYPTION_KEY');
+  let key: Buffer;
+  try {
+    key = Buffer.from(raw, 'base64');
+  } catch (err) {
+    throw new Error('USERS_ENCRYPTION_KEY must be a base64-encoded 32-byte key');
   }
+  if (key.length !== 32) {
+    throw new Error('USERS_ENCRYPTION_KEY must decode to exactly 32 bytes');
+  }
+  return key;
+};
 
-  return path.resolve(__dirname, '../data/users.json');
+const toOptionalInt = (key: string, fallback: number): number => {
+  const raw = process.env[key];
+  if (typeof raw === 'undefined') {
+    return fallback;
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`Environment variable ${key} must be a finite number`);
+  }
+  return parsed;
 };
 
 export const config = {
-  port: toInt(process.env.PORT, 4000),
+  port: toOptionalInt('PORT', 4000),
   host: process.env.HOST ?? '0.0.0.0',
   logLevel: process.env.LOG_LEVEL ?? 'info',
-  cookieSecret: process.env.COOKIE_SECRET ?? 'change-me',
-  sessionTtlSeconds: toInt(process.env.SESSION_TTL, 900),
-  slotSeconds: toInt(process.env.AAT_SLOT_SECONDS, 30),
-  windowSlots: toInt(process.env.AAT_WINDOW_SLOTS, 2),
-  challengeTtlSeconds: toInt(process.env.CHALLENGE_TTL, 60),
-  tagLength: toInt(process.env.TAG_LEN, 12),
+  cookieSecret: requireEnv('COOKIE_SECRET'),
+  sessionTtlSeconds: requireInt('SESSION_TTL'),
+  slotSeconds: requireInt('AAT_SLOT_SECONDS'),
+  windowSlots: requireInt('AAT_WINDOW_SLOTS'),
+  challengeTtlSeconds: requireInt('CHALLENGE_TTL'),
+  tagLength: requireInt('TAG_LEN'),
   allowedOrigins: toArray(process.env.ALLOWED_ORIGINS),
-  rateLimitPerIp: toInt(process.env.RATE_LIMIT_IP, 60),
-  rateLimitPerChallenge: toInt(process.env.RATE_LIMIT_CHALLENGE, 10),
-  scopeId: toInt(process.env.SCOPE_ID, 1),
-  scopeType: toInt(process.env.SCOPE_TYPE, 1),
+  rateLimitPerIp: requireInt('RATE_LIMIT_IP'),
+  rateLimitPerChallenge: requireInt('RATE_LIMIT_CHALLENGE'),
+  scopeId: requireInt('SCOPE_ID'),
+  scopeType: requireInt('SCOPE_TYPE'),
   storage: {
     usersFile: resolveUsersFile(),
+  },
+  secrets: {
+    usersEncryptionKey: resolveUsersEncryptionKey(),
   },
 };
 
