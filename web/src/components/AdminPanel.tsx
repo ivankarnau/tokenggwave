@@ -1,14 +1,24 @@
 import type { FormEvent } from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { AdminUser } from '../api/aat';
-import { createUser, listUsers } from '../api/aat';
+import {
+  AdminRequestError,
+  createUser,
+  listUsers,
+  type AdminCredentials,
+} from '../api/aat';
+
+interface AdminPanelProps {
+  auth: AdminCredentials | null;
+  onUnauthorized?: (message?: string) => void;
+}
 
 const emptyForm = {
   userId: '',
   displayName: '',
 };
 
-export function AdminPanel() {
+export function AdminPanel({ auth, onUnauthorized }: AdminPanelProps) {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
@@ -20,19 +30,44 @@ export function AdminPanel() {
     [users],
   );
 
-  const fetchUsers = async () => {
-    try {
-      setError(null);
-      const response = await listUsers();
-      setUsers(response.users);
-    } catch (err) {
-      setError('Не удалось загрузить список пользователей.');
-    }
-  };
+  const handleUnauthorized = useCallback(
+    (message?: string) => {
+      onUnauthorized?.(message);
+      setUsers([]);
+      setCopyMessage(null);
+      setForm(emptyForm);
+    },
+    [onUnauthorized],
+  );
 
   useEffect(() => {
-    fetchUsers();
-  }, []);
+    if (!auth) {
+      setError(null);
+      setUsers([]);
+      setCopyMessage(null);
+      return;
+    }
+    const loadUsers = async () => {
+      try {
+        setError(null);
+        const response = await listUsers(auth);
+        setUsers(response.users);
+      } catch (err) {
+        if (err instanceof AdminRequestError && (err.status === 401 || err.status === 403)) {
+          setError('Доступ запрещен. Выполните вход заново.');
+          handleUnauthorized('Сессия администратора недействительна. Выполните вход снова.');
+          return;
+        }
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Не удалось загрузить список пользователей.',
+        );
+      }
+    };
+
+    void loadUsers();
+  }, [auth, handleUnauthorized]);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -43,19 +78,30 @@ export function AdminPanel() {
       setError('Введите идентификатор пользователя.');
       return;
     }
+    if (!auth) {
+      setError('Недостаточно прав для создания пользователя.');
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
       const created = await createUser({
         userId: form.userId.trim(),
         displayName: form.displayName.trim() || undefined,
-      });
+      }, auth);
       setUsers((prev) => [...prev, created]);
       setForm(emptyForm);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Ошибка при создании пользователя. Повторите позже.',
-      );
+      if (err instanceof AdminRequestError && (err.status === 401 || err.status === 403)) {
+        setError('Доступ запрещен. Выполните вход заново.');
+        handleUnauthorized('Сессия администратора недействительна. Выполните вход снова.');
+      } else {
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Ошибка при создании пользователя. Повторите позже.',
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -70,6 +116,17 @@ export function AdminPanel() {
       setError('Не удалось скопировать код. Скопируйте вручную.');
     }
   };
+
+  if (!auth) {
+    return (
+      <div className="admin">
+        <section className="admin__card">
+          <h2>Администрирование недоступно</h2>
+          <p>Войдите как администратор, чтобы управлять пользователями и создавать коды.</p>
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="admin">

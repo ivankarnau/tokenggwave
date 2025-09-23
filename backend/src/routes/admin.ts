@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { z } from 'zod';
 import { UserRegistry } from '../services/userRegistry';
 import { ProvisionedUser, toProvisionedUser } from '../utils/provisioning';
@@ -18,8 +18,69 @@ const serializeUser = (user: ProvisionedUser) => ({
   provisioningCode: user.provisioningCode,
 });
 
-export const createAdminRouter = (users: UserRegistry, scopeId: number, scopeType: number) => {
+export interface AdminCredentials {
+  username: string;
+  password: string;
+}
+
+const parseBasicCredentials = (header: string): { username: string; password: string } | null => {
+  if (!header.startsWith('Basic ')) {
+    return null;
+  }
+  const encoded = header.slice('Basic '.length).trim();
+  let decoded: string;
+  try {
+    decoded = Buffer.from(encoded, 'base64').toString('utf-8');
+  } catch {
+    return null;
+  }
+  const separatorIndex = decoded.indexOf(':');
+  if (separatorIndex < 0) {
+    return null;
+  }
+  return {
+    username: decoded.slice(0, separatorIndex),
+    password: decoded.slice(separatorIndex + 1),
+  };
+};
+
+export const createBasicAdminGuard = (credentials: AdminCredentials | null): RequestHandler => {
+  if (!credentials?.username || !credentials?.password) {
+    return (_req, res) => res.status(403).json({ ok: false, err: 'admin_disabled' });
+  }
+
+  const { username, password } = credentials;
+
+  return (req, res, next) => {
+    const header = req.header('authorization');
+    if (!header) {
+      res.setHeader('WWW-Authenticate', 'Basic realm="admin"');
+      return res.status(401).json({ ok: false, err: 'auth_required' });
+    }
+
+    const parsed = parseBasicCredentials(header);
+    if (!parsed) {
+      res.setHeader('WWW-Authenticate', 'Basic realm="admin"');
+      return res.status(401).json({ ok: false, err: 'auth_required' });
+    }
+
+    if (parsed.username !== username || parsed.password !== password) {
+      return res.status(403).json({ ok: false, err: 'forbidden' });
+    }
+
+    next();
+  };
+};
+
+export const createAdminRouter = (
+  users: UserRegistry,
+  scopeId: number,
+  scopeType: number,
+  guard: RequestHandler,
+) => {
   const router = Router();
+
+  router.use(guard);
 
   router.get('/users', async (_req, res) => {
     await users.load();

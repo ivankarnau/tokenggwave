@@ -4,7 +4,7 @@ import path from 'node:path';
 import express from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createAdminRouter } from '../routes/admin';
+import { createAdminRouter, createBasicAdminGuard } from '../routes/admin';
 import { UserRegistry } from '../services/userRegistry';
 import { config } from '../config';
 import { TOKEN_SCOPE_SITE } from '../types/aat';
@@ -12,6 +12,11 @@ import { TOKEN_SCOPE_SITE } from '../types/aat';
 describe('admin routes', () => {
   const previousScopeId = config.scopeId;
   const previousScopeType = config.scopeType;
+  const previousAdminUser = config.adminUser;
+  const previousAdminPassword = config.adminPassword;
+  const adminUser = 'admin-tester';
+  const adminPassword = 'admin-secret';
+  const validAuthHeader = `Basic ${Buffer.from(`${adminUser}:${adminPassword}`).toString('base64')}`;
   let tmpDir: string;
   let usersFile: string;
   let app: express.Express;
@@ -21,23 +26,45 @@ describe('admin routes', () => {
     usersFile = path.join(tmpDir, 'users.json');
     config.scopeId = 4242;
     config.scopeType = TOKEN_SCOPE_SITE;
+    config.adminUser = adminUser;
+    config.adminPassword = adminPassword;
     const registry = new UserRegistry(usersFile);
     app = express();
     app.use(express.json());
-    app.use('/admin', createAdminRouter(registry, config.scopeId, config.scopeType));
+    app.use(
+      '/admin',
+      createAdminRouter(
+        registry,
+        config.scopeId,
+        config.scopeType,
+        createBasicAdminGuard({ username: config.adminUser, password: config.adminPassword }),
+      ),
+    );
   });
 
   afterAll(() => {
     config.scopeId = previousScopeId;
     config.scopeType = previousScopeType;
+    config.adminUser = previousAdminUser;
+    config.adminPassword = previousAdminPassword;
     if (tmpDir && fs.existsSync(tmpDir)) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 
+  it('rejects unauthorized requests without credentials', async () => {
+    await request(app).get('/admin/users').expect(401);
+  });
+
+  it('rejects requests with invalid credentials', async () => {
+    const invalidAuth = `Basic ${Buffer.from('nope:wrong').toString('base64')}`;
+    await request(app).get('/admin/users').set('Authorization', invalidAuth).expect(403);
+  });
+
   it('creates a user and returns a provisioning code', async () => {
     const createRes = await request(app)
       .post('/admin/users')
+      .set('Authorization', validAuthHeader)
       .send({ userId: 'qa-tester', displayName: 'QA Tester' })
       .expect(201);
 
@@ -56,7 +83,10 @@ describe('admin routes', () => {
   });
 
   it('lists the created users', async () => {
-    const listRes = await request(app).get('/admin/users').expect(200);
+    const listRes = await request(app)
+      .get('/admin/users')
+      .set('Authorization', validAuthHeader)
+      .expect(200);
     expect(Array.isArray(listRes.body.users)).toBe(true);
     expect(listRes.body.users.length).toBeGreaterThanOrEqual(1);
     expect(listRes.body.users[0]).toHaveProperty('provisioningCode');
@@ -65,6 +95,7 @@ describe('admin routes', () => {
   it('rejects duplicate userIds', async () => {
     await request(app)
       .post('/admin/users')
+      .set('Authorization', validAuthHeader)
       .send({ userId: 'qa-tester', displayName: 'Another' })
       .expect(409);
   });

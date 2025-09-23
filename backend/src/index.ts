@@ -14,7 +14,7 @@ import { UserRegistry } from './services/userRegistry';
 import { TokenVerifier } from './services/tokenVerifier';
 import { SessionService } from './services/sessionService';
 import { createAatRouter } from './routes/aat';
-import { createAdminRouter } from './routes/admin';
+import { createAdminRouter, createBasicAdminGuard } from './routes/admin';
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
@@ -67,8 +67,17 @@ const createApp = async () => {
     res.json({ status: 'ok', time: Date.now() });
   });
 
+  const adminGuard = createBasicAdminGuard({
+    username: config.adminUser,
+    password: config.adminPassword,
+  });
+
+  if (!config.adminUser || !config.adminPassword) {
+    console.warn('Admin credentials are not configured; /admin endpoints will reject requests.');
+  }
+
   app.use('/aat', createAatRouter(challengeService, tokenVerifier, sessionService));
-  app.use('/admin', createAdminRouter(userRegistry, config.scopeId, config.scopeType));
+  app.use('/admin', createAdminRouter(userRegistry, config.scopeId, config.scopeType, adminGuard));
 
   const staticDir = path.resolve(__dirname, '../public');
   if (fs.existsSync(staticDir)) {

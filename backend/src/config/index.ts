@@ -33,6 +33,8 @@ export const config = {
   host: process.env.HOST ?? '0.0.0.0',
   logLevel: process.env.LOG_LEVEL ?? 'info',
   cookieSecret: process.env.COOKIE_SECRET ?? 'change-me',
+  adminUser: process.env.ADMIN_USER ?? '',
+  adminPassword: process.env.ADMIN_PASSWORD ?? '',
   sessionTtlSeconds: toInt(process.env.SESSION_TTL, 900),
   slotSeconds: toInt(process.env.AAT_SLOT_SECONDS, 30),
   windowSlots: toInt(process.env.AAT_WINDOW_SLOTS, 2),
