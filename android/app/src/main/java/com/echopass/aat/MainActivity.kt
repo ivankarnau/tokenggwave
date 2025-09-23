@@ -34,11 +34,18 @@ class MainActivity : AppCompatActivity() {
         updateProfileUi(currentProfile)
 
         binding.statusText.text = getString(R.string.challenge_hint)
+
+        // ✅ Настраиваем слайдер здесь (перенос из XML)
+        binding.volumeSlider.valueFrom = 20f
+        binding.volumeSlider.valueTo = 100f
+        binding.volumeSlider.stepSize = 5f
+        binding.volumeSlider.value = 75f
+        binding.volumeLabel.text = "Громкость сигнала: 75%"
+
+        // Слушатель изменений
         binding.volumeSlider.addOnChangeListener { _, value, _ ->
             binding.volumeLabel.text = "Громкость сигнала: ${value.roundToInt()}%"
         }
-        binding.volumeSlider.value = 75f
-        binding.volumeLabel.text = "Громкость сигнала: 75%"
 
         binding.playButton.setOnClickListener { playToken() }
         binding.manageProfileButton.setOnClickListener { showProvisioningDialog() }
@@ -51,6 +58,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
 
     private fun playToken() {
         val challengeInput = binding.challengeEditText.text?.toString().orEmpty()

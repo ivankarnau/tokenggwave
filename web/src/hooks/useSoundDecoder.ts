@@ -1,6 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import ggwaveFactory from 'ggwave';
-import type { GgwaveModule } from 'ggwave';
+import { useCallback, useEffect, useRef, useState } from "react";
+
+// Грузим libggwave.js из /public как <script> и берём модуль из window
+const ggwaveFactory = async () => {
+  const src = "/ggwave/libggwave.js";
+
+  await new Promise<void>((resolve, reject) => {
+    // если уже загружали — не дублируем
+    if (document.querySelector(`script[src="${src}"]`)) return resolve();
+
+    // Подготовим глобал для немодульной сборки Emscripten
+    (window as any).Module = (window as any).Module || {};
+
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("Failed to load " + src));
+    document.head.appendChild(s);
+  });
+
+  const w = window as any;
+
+  // Если собиралось с -s MODULARIZE=1 -s EXPORT_NAME=GGWave → это фабрика
+  if (typeof w.GGWave === "function") {
+    const inst = await w.GGWave(); // SINGLE_FILE → wasm внутри, locateFile не нужен
+    return inst;
+  }
+
+  // Иначе Emscripten часто кладёт готовый модуль/инстанс в Module
+  const candidate = w.Module || w.libggwave || w.ggwave;
+  if (!candidate) throw new Error("GGWave script loaded, but no Module found on window");
+
+  // Если вдруг это фабрика — вызовем
+  return typeof candidate === "function" ? await candidate() : candidate;
+};
+
+// Если TypeScript начнёт ругаться на пакет 'ggwave', можно заменить на:
+// type GgwaveModule = any;
+import type { GgwaveModule } from "ggwave";
+
+
+
 
 export type ListenStatus = 'idle' | 'listening' | 'decoding' | 'error';
 

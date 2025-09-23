@@ -16,3 +16,9 @@ android/.gradle
 android/.idea
 android/local.properties
 android/.cxx
+
+# Local build/IDE
+android/app/.cxx/
+android/app/.idea/
+backend/.env
+web/package.json.bak

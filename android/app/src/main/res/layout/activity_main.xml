@@ -118,12 +118,8 @@
             android:id="@+id/volumeSlider"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:value="75"
-            app:valueFrom="20"
-            app:valueTo="100"
-            app:stepSize="5"
-            app:labelBehavior="gone" />
+            android:layout_marginTop="24dp" />
+
 
         <Button
             android:id="@+id/playButton"
