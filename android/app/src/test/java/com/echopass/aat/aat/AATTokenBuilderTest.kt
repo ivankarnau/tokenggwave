@@ -31,11 +31,10 @@ class AATTokenBuilderTest {
             }
         }
         val timestampSeconds = 1_735_300_800L // 2024-12-01T00:00:00Z
-        val challengeId = 0x44332211u
         val builder = AATTokenBuilder(profile, slotSeconds = 30, tagLength = 12, random = fixedRandom)
 
-        val token = builder.buildToken(challengeId, timestampSeconds)
-        assertEquals(36, token.size)
+        val token = builder.buildToken(timestampSeconds)
+        assertEquals(32, token.size)
 
         val buffer = ByteBuffer.wrap(token).order(ByteOrder.LITTLE_ENDIAN)
         val header = buffer.get().toInt() and 0xFF
@@ -48,13 +47,12 @@ class AATTokenBuilderTest {
         val nonce = ByteArray(6)
         buffer.get(nonce)
         assertContentEquals(byteArrayOf(0x10, 0x20, 0x30, 0x40, 0x50, 0x60), nonce)
-        assertEquals(challengeId.toInt(), buffer.int)
 
-        val payload = token.copyOfRange(0, 24)
+        val payload = token.copyOfRange(0, 20)
         val epochDay = floor(timestampSeconds / 86_400.0).toUInt()
         val key = Hkdf.deriveKey(seed, profile.scopeId, epochDay, profile.scopeType)
         val expectedTag = Hkdf.hmacSha256(key, payload).copyOf(12)
-        val tag = token.copyOfRange(24, 36)
+        val tag = token.copyOfRange(20, 32)
         assertContentEquals(expectedTag, tag)
     }
 }

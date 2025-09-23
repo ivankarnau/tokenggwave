@@ -61,16 +61,10 @@ class MainActivity : AppCompatActivity() {
 
 
     private fun playToken() {
-        val challengeInput = binding.challengeEditText.text?.toString().orEmpty()
-        val challenge = ChallengeParser.parse(challengeInput)
-        if (challenge == null) {
-            binding.challengeInputLayout.error = "Введите challenge (десятичный или HEX)"
-            return
-        }
         binding.challengeInputLayout.error = null
 
         binding.statusText.text = "Формируем токен..."
-        val token = tokenBuilder.buildToken(challenge)
+        val token = tokenBuilder.buildToken()
         val tokenB64 = Base64.encodeToString(token, Base64.NO_WRAP)
         binding.lastToken.text = getString(R.string.last_token_label) + "\n" + tokenB64
 
