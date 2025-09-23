@@ -20,16 +20,9 @@ describe('AAT routes', () => {
     vi.useRealTimers();
   });
 
-  it('creates a challenge and verifies a token end-to-end', async () => {
+  it('verifies a token end-to-end and sets a session cookie', async () => {
     const app = await createApp();
     const agent = request(app);
-
-    const challengeRes = await agent.post('/aat/challenge').expect(200);
-    expect(challengeRes.body).toMatchObject({ ttl: config.challengeTtlSeconds });
-
-    const { id, challenge_id: challengeId } = challengeRes.body;
-    expect(typeof id).toBe('string');
-    expect(typeof challengeId).toBe('number');
 
     const epochDay = Math.floor(Date.now() / 1000 / 86400);
     const tslot = Math.floor(Date.now() / 1000 / config.slotSeconds);
@@ -38,14 +31,13 @@ describe('AAT routes', () => {
       kid: 13371337,
       scopeId: config.scopeId,
       scopeType: 1,
-      bind32: challengeId,
       tslot,
       epochDay,
     }).toString('base64');
 
     const verifyRes = await agent
       .post('/aat/verify')
-      .send({ token_b64: token, challenge_ref: id })
+      .send({ token_b64: token })
       .expect(200);
 
     expect(verifyRes.body).toEqual({ ok: true, userId: 'demo-user' });

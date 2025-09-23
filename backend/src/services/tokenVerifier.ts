@@ -1,6 +1,4 @@
-import { ChallengeService } from './challengeService';
 import { ReplayCache } from './replayCache';
-import { ChallengeRateLimiter } from './challengeLimiter';
 import { UserRegistry } from './userRegistry';
 import { parseToken } from './tokenParser';
 import {
@@ -17,22 +15,11 @@ const SECONDS_PER_DAY = 86400;
 
 export class TokenVerifier {
   constructor(
-    private readonly challenges: ChallengeService,
     private readonly replayCache: ReplayCache,
-    private readonly rateLimiter: ChallengeRateLimiter,
     private readonly users: UserRegistry,
   ) {}
 
-  async verify(tokenB64: string, challengeRef: string): Promise<VerificationOutcome> {
-    const challenge = this.challenges.get(challengeRef);
-    if (!challenge) {
-      return this.fail('challenge_expired');
-    }
-
-    if (!this.rateLimiter.tryConsume(challengeRef)) {
-      return this.fail('challenge_expired');
-    }
-
+  async verify(tokenB64: string): Promise<VerificationOutcome> {
     let token: Buffer;
     try {
       token = Buffer.from(tokenB64, 'base64');
@@ -60,10 +47,6 @@ export class TokenVerifier {
 
     if (user.scopeId !== parsed.scopeId || user.scopeType !== parsed.scopeType) {
       return this.fail('scope_mismatch');
-    }
-
-    if (parsed.bind32 !== challenge.challengeId) {
-      return this.fail('bind32_mismatch');
     }
 
     const nowSeconds = Math.floor(Date.now() / 1000);

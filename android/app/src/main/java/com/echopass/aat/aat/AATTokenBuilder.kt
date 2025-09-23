@@ -13,7 +13,7 @@ class AATTokenBuilder(
     private val tagLength: Int = 12,
     private val random: SecureRandom = SecureRandom(),
 ) {
-    fun buildToken(challengeId: UInt, timestampSeconds: Long = System.currentTimeMillis() / 1000): ByteArray {
+    fun buildToken(timestampSeconds: Long = System.currentTimeMillis() / 1000): ByteArray {
         val buffer = ByteBuffer.allocate(TOKEN_LENGTH).order(ByteOrder.LITTLE_ENDIAN)
         val header = ((VERSION shl 5) or TYPE_WEB_LOGIN).toByte()
         buffer.put(header)
@@ -25,7 +25,6 @@ class AATTokenBuilder(
         val nonce = ByteArray(NONCE_LENGTH)
         random.nextBytes(nonce)
         buffer.put(nonce)
-        buffer.putInt(challengeId.toInt())
 
         val payload = buffer.array().copyOfRange(0, PAYLOAD_LENGTH)
         val epochDay = floor(timestampSeconds / SECONDS_PER_DAY.toDouble()).toUInt()
@@ -38,8 +37,8 @@ class AATTokenBuilder(
     companion object {
         private const val VERSION = 1
         private const val TYPE_WEB_LOGIN = 1
-        private const val TOKEN_LENGTH = 36
-        private const val PAYLOAD_LENGTH = 24
+        private const val TOKEN_LENGTH = 32
+        private const val PAYLOAD_LENGTH = 20
         private const val NONCE_LENGTH = 6
         private const val SECONDS_PER_DAY = 86_400
     }

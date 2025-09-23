@@ -2,40 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { MicLevelMeter } from './components/MicLevelMeter';
 import { AdminPanel } from './components/AdminPanel';
 import { useSoundDecoder } from './hooks/useSoundDecoder';
-import type { ListenStatus } from './hooks/useSoundDecoder';
-import { getSession, requestChallenge, verifyToken } from './api/aat';
+import { getSession, verifyToken } from './api/aat';
 import type { SessionResponse } from './api/aat';
 import { bytesToBase64 } from './utils/base64';
-import { formatChallengeDecimal, formatChallengeHex } from './utils/challenge';
-import type { ChallengeResponse } from './api/aat';
 import './App.css';
-
-const decodeStatusLabel = (status: ListenStatus) => {
-  switch (status) {
-    case 'idle':
-      return 'Готов к прослушиванию';
-    case 'listening':
-      return 'Идет прослушивание микрофона';
-    case 'decoding':
-      return 'Декодируем токен...';
-    case 'error':
-      return 'Ошибка прослушивания';
-    default:
-      return '';
-  }
-};
-
-const errorMessages: Record<string, string> = {
-  bad_length: 'Получен поврежденный токен. Попробуйте еще раз.',
-  bad_version: 'Неподдерживаемая версия токена.',
-  unknown_kid: 'Неизвестный идентификатор устройства. Обновите приложение.',
-  tag: 'Не удалось подтвердить подпись токена.',
-  tslot_window: 'Время передачи истекло. Сформируйте новый токен.',
-  bind32_mismatch: 'Токен не соответствует текущему challenge.',
-  replay: 'Токен уже использовался. Сформируйте новый.',
-  scope_mismatch: 'Токен предназначен для другого сервиса.',
-  challenge_expired: 'Challenge устарел. Повторите попытку.',
-};
 
 type FlowStatus =
   | 'idle'
@@ -47,45 +17,36 @@ type FlowStatus =
   | 'error';
 
 const flowStatusMessage: Record<FlowStatus, string> = {
-  idle: 'Нажмите кнопку, когда будете готовы воспроизвести звук с телефона.',
-  preparing: 'Готовим challenge и проверяем микрофон...',
-  listening: 'Слушаем микрофон (≈6 секунд). Держите телефон в 10–30 см от ноутбука.',
-  decoding: 'Пытаемся декодировать токен...',
-  verifying: 'Проверяем токен на сервере...',
-  success: 'Токен принят! Вы будете перенаправлены в личный кабинет.',
-  error: 'Что-то пошло не так. Проверьте окружение и попробуйте еще раз.',
+  idle: 'Нажмите «Войти по звуку», когда страница готова слушать.',
+  preparing: 'Готовим микрофон и проверяем разрешение…',
+  listening: 'Слушаем токен (~12 секунд). Держите телефон на расстоянии 10–30 см.',
+  decoding: 'Анализируем акустический сигнал…',
+  verifying: 'Подтверждаем токен на сервере EchoPass…',
+  success: 'Готово! Перенаправляем в личный кабинет.',
+  error: 'Не удалось завершить вход. Попробуйте ещё раз.',
 };
 
-const useCountdown = (challenge: ChallengeResponse | null) => {
-  const [seconds, setSeconds] = useState<number>(0);
-
-  useEffect(() => {
-    if (!challenge) {
-      setSeconds(0);
-      return;
-    }
-    setSeconds(challenge.ttl);
-    const timer = setInterval(() => {
-      setSeconds((prev) => (prev > 0 ? prev - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [challenge?.id]);
-
-  return seconds;
+const errorMessages: Record<string, string> = {
+  bad_length: 'Получен повреждённый токен. Повторите попытку.',
+  bad_version: 'Версия токена не поддерживается. Обновите приложение.',
+  unknown_kid: 'Профиль не найден. Импортируйте актуальный код.',
+  tag: 'Не удалось подтвердить подпись токена.',
+  tslot_window: 'Истёк временной слот. Проиграйте токен заново.',
+  replay: 'Токен уже использовался. Сформируйте новый звуком из приложения.',
+  scope_mismatch: 'Токен выпущен для другого сервиса.',
 };
+
+const LISTEN_DURATION_MS = 12_000;
 
 function App() {
   const decoder = useSoundDecoder();
   const [flowStatus, setFlowStatus] = useState<FlowStatus>('idle');
   const [level, setLevel] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [session, setSession] = useState<SessionResponse | null>(null);
-  const [lastTokenBase64, setLastTokenBase64] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<'login' | 'admin'>('login');
-
-  const countdown = useCountdown(challenge);
+  const [lastTokenBase64, setLastTokenBase64] = useState<string | null>(null);
 
   useEffect(() => {
     getSession()
@@ -97,40 +58,68 @@ function App() {
     if (error) {
       return error;
     }
-    if (flowStatus === 'listening') {
-      return `${flowStatusMessage[flowStatus]} (остаток: ${Math.max(countdown, 0)} сек)`;
-    }
     return flowStatusMessage[flowStatus];
-  }, [flowStatus, countdown, error]);
+  }, [flowStatus, error]);
+
+  const resetFlow = () => {
+    decoder.release();
+    setIsBusy(false);
+    setLevel(0);
+    setError(null);
+    setFlowStatus('idle');
+    setLastTokenBase64(null);
+  };
+
+  const labelForPrimary = () => {
+    if (!isBusy) {
+      return 'Войти по звуку';
+    }
+    switch (flowStatus) {
+      case 'preparing':
+        return 'Готовим микрофон…';
+      case 'listening':
+        return 'Идёт прослушивание…';
+      case 'decoding':
+        return 'Обработка сигнала…';
+      case 'verifying':
+        return 'Проверяем…';
+      default:
+        return 'В процессе…';
+    }
+  };
 
   const handleStart = async () => {
     if (!decoder.ready) {
-      setError(decoder.error ?? 'Модуль GGWave загружается. Попробуйте через секунду.');
+      setError(decoder.error ?? 'Модуль GGWave ещё загружается. Попробуйте через секунду.');
       setFlowStatus('error');
       return;
     }
+    if (isBusy) return;
+
     setIsBusy(true);
     setError(null);
     setLastTokenBase64(null);
     setFlowStatus('preparing');
+
     try {
-      const challengeResponse = await requestChallenge();
-      setChallenge(challengeResponse);
       setFlowStatus('listening');
       const tokenBytes = await decoder.listen({
-        durationMs: 6000,
+        durationMs: LISTEN_DURATION_MS,
         onLevel: setLevel,
       });
-      if (!tokenBytes) {
-        setFlowStatus('idle');
-        setLevel(0);
+
+      if (!tokenBytes || tokenBytes.length === 0) {
+        setFlowStatus('error');
+        setError('Токен не был распознан. Повторите попытку.');
         return;
       }
+
       setFlowStatus('decoding');
       const tokenB64 = bytesToBase64(tokenBytes);
       setLastTokenBase64(tokenB64);
+
       setFlowStatus('verifying');
-      const verify = await verifyToken(tokenB64, challengeResponse.id);
+      const verify = await verifyToken(tokenB64);
       if (verify.ok) {
         setFlowStatus('success');
         setSession({ ok: true, userId: verify.userId });
@@ -140,154 +129,125 @@ function App() {
       }
     } catch (err) {
       setFlowStatus('error');
-      setError(err instanceof Error ? err.message : String(err));
+      if (err instanceof Error) {
+        const message = err.message.includes('Нет данных с микрофона')
+          ? 'Микрофон не дал данных. Проверьте разрешения и повторите.'
+          : err.message;
+        setError(message);
+      } else {
+        setError(String(err));
+      }
     } finally {
       setIsBusy(false);
       setLevel(0);
     }
   };
 
-  const activeChallenge = challenge && flowStatus !== 'idle' ? challenge : null;
+  const isWaveActive = ['preparing', 'listening', 'decoding', 'verifying'].includes(flowStatus);
+  const meterActive = flowStatus === 'listening' && decoder.status === 'listening';
 
   const renderLogin = () => (
-    <main className="app__card">
-      <section className="app__left" aria-live="polite">
-          <div className="app__title">
-            <span className="app__badge">EchoPass / AAT</span>
-          </div>
-          <h1 className="app__headline">Вход по звуку</h1>
-          <p className="app__subtitle">
-            Сгенерируйте токен в мобильном приложении EchoPass и поднесите телефон к микрофону
-            ноутбука. Мы декодируем токен локально и подтвердим вход без пароля или SMS.
+    <main className="app__stage">
+      <section className="app__panel">
+        <div className="app__panel-left" aria-live="polite">
+          <span className="app__badge">EchoPass · passwordless</span>
+          <h1 className="app__headline">Авторизация по звуку</h1>
+          <p className="app__lead">
+            Никаких одноразовых кодов вручную: сайт слушает микрофон 12 секунд, а телефон
+            воспроизводит оффлайн-токен одним касанием. После подтверждения сразу открывается сессия.
           </p>
-          <div className="app__actions">
+
+          <div className="app__cta">
             <button
               type="button"
-              className="app__button"
+              className="app__primary"
               onClick={handleStart}
-              disabled={isBusy || flowStatus === 'verifying'}
+              disabled={isBusy}
             >
-              {isBusy ? 'Запрос выполняется...' : 'Войти по звуку'}
+              {labelForPrimary()}
             </button>
-            <button type="button" className="app__button app__secondary">
-              Альтернативный вход (e-mail)
+            <button
+              type="button"
+              className="app__ghost"
+              onClick={resetFlow}
+              disabled={!isBusy && flowStatus === 'idle'}
+            >
+              Отменить
             </button>
           </div>
-
-          <div className="app__info">
-            <strong>Инструкции:</strong>
-            <span>1. Нажмите кнопку «Войти по звуку».</span>
-            <span>2. В приложении нажмите «Проиграть токен» и наведите динамик на микрофон.</span>
-            <span>3. Дождитесь подтверждения входа, не отходите от ноутбука.</span>
-            <MicLevelMeter level={level} active={decoder.status === 'listening'} />
-          </div>
-
-          {activeChallenge && (
-            <div className="app__challenge">
-              <span className="app__challenge-label">Активный challenge</span>
-              <span className="app__challenge-value">
-                {formatChallengeDecimal(activeChallenge.challenge_id)}
-              </span>
-              <span className="app__challenge-sub">
-                HEX: {formatChallengeHex(activeChallenge.challenge_id)} · TTL: {countdown}s
-              </span>
-            </div>
-          )}
 
           <div className="app__status">
-            <strong>Статус</strong>
-            <span>{statusMessage}</span>
-            <span>Движок GGWave: {decoder.ready ? 'готов' : 'загружается'}.</span>
-            <span>Режим прослушивания: {decodeStatusLabel(decoder.status)}.</span>
+            <span className="app__status-label">Статус</span>
+            <p>{statusMessage}</p>
+            <MicLevelMeter level={level} active={meterActive} />
           </div>
 
-          {lastTokenBase64 && flowStatus !== 'success' && (
-            <div className="app__status">
-              <strong>Последний токен (base64)</strong>
-              <span style={{ wordBreak: 'break-all' }}>{lastTokenBase64}</span>
+          {session?.ok && (
+            <div className="app__session">
+              Уже авторизованы как <strong>{session.userId}</strong>.
             </div>
           )}
 
-          {error && <div className="app__error">{error}</div>}
-
-          {session?.ok && (
-            <p className="app__session">
-              Активная сессия: <strong>{session.userId}</strong>
-            </p>
+          {lastTokenBase64 && (
+            <details className="app__debug">
+              <summary>Отладка</summary>
+              <div>
+                <p>
+                  Последний токен (base64):<br />
+                  <span>{lastTokenBase64}</span>
+                </p>
+                <p>
+                  GGWave: {decoder.ready ? 'готов' : 'загружается'} · Режим: {decoder.status}
+                </p>
+              </div>
+            </details>
           )}
-      </section>
+        </div>
 
-      <aside className="app__right">
-          <h2 style={{ margin: 0 }}>Подсказки по качеству звука</h2>
-          <ul className="app__checklist">
-            <li>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8.333 13.232 5.606 10.51l-1.178 1.179 3.905 3.905 7.5-7.5-1.178-1.178-6.322 6.316z"
-                  fill="currentColor"
-                />
-              </svg>
-              Держите телефон на расстоянии 10–30 см от микрофона, избегайте перекрытия.
-            </li>
-            <li>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8.333 13.232 5.606 10.51l-1.178 1.179 3.905 3.905 7.5-7.5-1.178-1.178-6.322 6.316z"
-                  fill="currentColor"
-                />
-              </svg>
-              Выключите музыку и посторонние шумы, закройте окна или переместитесь в тихое место.
-            </li>
-            <li>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8.333 13.232 5.606 10.51l-1.178 1.179 3.905 3.905 7.5-7.5-1.178-1.178-6.322 6.316z"
-                  fill="currentColor"
-                />
-              </svg>
-              Если вход не удался, повторите challenge и токен не чаще одного раза подряд.
-            </li>
-            <li>
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path
-                  d="M8.333 13.232 5.606 10.51l-1.178 1.179 3.905 3.905 7.5-7.5-1.178-1.178-6.322 6.316z"
-                  fill="currentColor"
-                />
-              </svg>
-              Альтернативный вход (по e-mail) доступен, если микрофон заблокирован.
-            </li>
+        <aside className="app__panel-right" aria-hidden="true">
+          <div className={`app__visual ${isWaveActive ? 'app__visual--active' : ''}`}>
+            <div className="app__visual-rings" />
+            <div className="app__visual-phone">
+              <div className="app__visual-screen" />
+              <div className="app__visual-wave" />
+            </div>
+          </div>
+          <ul className="app__tips">
+            <li>Браузер слушает микрофон ноутбука около 10–12 секунд.</li>
+            <li>Телефон воспроизводит токен — держите его в 10–30 см от микрофона.</li>
+            <li>Убедитесь, что громкость медиасигнала включена и поблизости нет сильного шума.</li>
           </ul>
-      </aside>
+        </aside>
+      </section>
     </main>
   );
 
   return (
     <div className="app">
       <header className="app__header">
-        <div className="app__brand">EchoPass · Acoustic Authentication Token</div>
+        <div className="app__brand">
+          <span className="app__logo">EchoPass</span>
+          <span className="app__tagline">AAT · offline acoustic login</span>
+        </div>
         <nav className="app__nav">
           <button
             type="button"
             className={`app__nav-button ${activeTab === 'login' ? 'app__nav-button--active' : ''}`}
             onClick={() => setActiveTab('login')}
           >
-            Вход по звуку
+            Вход
           </button>
           <button
             type="button"
             className={`app__nav-button ${activeTab === 'admin' ? 'app__nav-button--active' : ''}`}
             onClick={() => setActiveTab('admin')}
           >
-            Админ-панель
+            Администрирование
           </button>
         </nav>
       </header>
 
-      {activeTab === 'login' ? renderLogin() : (
-        <main className="app__card app__card--admin">
-          <AdminPanel />
-        </main>
-      )}
+      {activeTab === 'login' ? renderLogin() : <AdminPanel />}
     </div>
   );
 }

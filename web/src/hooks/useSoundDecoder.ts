@@ -1,47 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
-// Грузим libggwave.js из /public как <script> и берём модуль из window
-const ggwaveFactory = async () => {
-  const src = "/ggwave/libggwave.js";
-
-  await new Promise<void>((resolve, reject) => {
-    // если уже загружали — не дублируем
-    if (document.querySelector(`script[src="${src}"]`)) return resolve();
-
-    // Подготовим глобал для немодульной сборки Emscripten
-    (window as any).Module = (window as any).Module || {};
-
-    const s = document.createElement("script");
-    s.src = src;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("Failed to load " + src));
-    document.head.appendChild(s);
-  });
-
-  const w = window as any;
-
-  // Если собиралось с -s MODULARIZE=1 -s EXPORT_NAME=GGWave → это фабрика
-  if (typeof w.GGWave === "function") {
-    const inst = await w.GGWave(); // SINGLE_FILE → wasm внутри, locateFile не нужен
-    return inst;
-  }
-
-  // Иначе Emscripten часто кладёт готовый модуль/инстанс в Module
-  const candidate = w.Module || w.libggwave || w.ggwave;
-  if (!candidate) throw new Error("GGWave script loaded, but no Module found on window");
-
-  // Если вдруг это фабрика — вызовем
-  return typeof candidate === "function" ? await candidate() : candidate;
-};
-
-// Если TypeScript начнёт ругаться на пакет 'ggwave', можно заменить на:
-// type GgwaveModule = any;
 import type { GgwaveModule } from "ggwave";
-
-
-
-
+import { useGgwaveModule } from "../utils/ggwaveModule";
 export type ListenStatus = 'idle' | 'listening' | 'decoding' | 'error';
 
 export interface ListenOptions {
@@ -79,7 +39,7 @@ const decodeWithGgwave = (
   sampleRate: number,
 ): Uint8Array | null => {
   const params = module.getDefaultParameters();
-  params.payloadLength = 36;
+  params.payloadLength = 32;
   params.sampleRateInp = sampleRate;
   params.sampleRateOut = sampleRate;
   params.sampleRate = sampleRate;
@@ -99,27 +59,9 @@ const decodeWithGgwave = (
 };
 
 export const useSoundDecoder = (): UseSoundDecoderResult => {
-  const [module, setModule] = useState<GgwaveModule | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { module, error: moduleError } = useGgwaveModule();
   const [status, setStatus] = useState<ListenStatus>('idle');
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    ggwaveFactory()
-      .then((ggwave) => {
-        if (cancelled) return;
-        ggwave.disableLog?.();
-        setModule(ggwave);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const release = useCallback(() => {
     abortRef.current?.abort();
@@ -128,9 +70,9 @@ export const useSoundDecoder = (): UseSoundDecoderResult => {
   }, []);
 
   const listen = useCallback(
-    async ({ durationMs = 6000, onLevel }: ListenOptions): Promise<Uint8Array | null> => {
+    async ({ durationMs = 12000, onLevel }: ListenOptions): Promise<Uint8Array | null> => {
       if (!module) {
-        throw new Error('Движок GGWave еще не загружен');
+        throw new Error(moduleError ?? 'Движок GGWave еще не загружен');
       }
 
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -226,12 +168,12 @@ export const useSoundDecoder = (): UseSoundDecoderResult => {
         throw err;
       }
     },
-    [module],
+    [module, moduleError],
   );
 
   return {
-    ready: Boolean(module) && !error,
-    error,
+    ready: Boolean(module) && !moduleError,
+    error: moduleError,
     listen,
     release,
     status,

@@ -35,12 +35,10 @@ export const config = {
   cookieSecret: process.env.COOKIE_SECRET ?? 'change-me',
   sessionTtlSeconds: toInt(process.env.SESSION_TTL, 900),
   slotSeconds: toInt(process.env.AAT_SLOT_SECONDS, 30),
-  windowSlots: toInt(process.env.AAT_WINDOW_SLOTS, 2),
-  challengeTtlSeconds: toInt(process.env.CHALLENGE_TTL, 60),
+  windowSlots: toInt(process.env.AAT_WINDOW_SLOTS, 1),
   tagLength: toInt(process.env.TAG_LEN, 12),
   allowedOrigins: toArray(process.env.ALLOWED_ORIGINS),
   rateLimitPerIp: toInt(process.env.RATE_LIMIT_IP, 60),
-  rateLimitPerChallenge: toInt(process.env.RATE_LIMIT_CHALLENGE, 10),
   scopeId: toInt(process.env.SCOPE_ID, 1),
   scopeType: toInt(process.env.SCOPE_TYPE, 1),
   storage: {

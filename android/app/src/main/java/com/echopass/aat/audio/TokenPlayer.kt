@@ -9,8 +9,8 @@ class TokenPlayer(private val sampleRate: Int) {
     fun play(samples: ShortArray, volume: Float = 1f) {
         if (samples.isEmpty()) return
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
 
         val format = AudioFormat.Builder()
