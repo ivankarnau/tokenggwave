@@ -1,9 +1,17 @@
+import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { MicLevelMeter } from './components/MicLevelMeter';
 import { AdminPanel } from './components/AdminPanel';
 import { useSoundDecoder } from './hooks/useSoundDecoder';
 import type { ListenStatus } from './hooks/useSoundDecoder';
-import { getSession, requestChallenge, verifyToken } from './api/aat';
+import {
+  AdminRequestError,
+  getSession,
+  listUsers,
+  requestChallenge,
+  verifyToken,
+  type AdminCredentials,
+} from './api/aat';
 import type { SessionResponse } from './api/aat';
 import { bytesToBase64 } from './utils/base64';
 import { formatChallengeDecimal, formatChallengeHex } from './utils/challenge';
@@ -84,6 +92,10 @@ function App() {
   const [lastTokenBase64, setLastTokenBase64] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<'login' | 'admin'>('login');
+  const [adminCredentials, setAdminCredentials] = useState<AdminCredentials | null>(null);
+  const [adminLoginForm, setAdminLoginForm] = useState({ username: '', password: '' });
+  const [adminLoginError, setAdminLoginError] = useState<string | null>(null);
+  const [adminLoginLoading, setAdminLoginLoading] = useState(false);
 
   const countdown = useCountdown(challenge);
 
@@ -148,6 +160,111 @@ function App() {
   };
 
   const activeChallenge = challenge && flowStatus !== 'idle' ? challenge : null;
+
+  const handleAdminLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (adminLoginLoading) {
+      return;
+    }
+    if (!adminLoginForm.username.trim() || !adminLoginForm.password) {
+      setAdminLoginError('Введите логин и пароль администратора.');
+      return;
+    }
+
+    setAdminLoginLoading(true);
+    setAdminLoginError(null);
+    const credentials: AdminCredentials = {
+      username: adminLoginForm.username.trim(),
+      password: adminLoginForm.password,
+    };
+    try {
+      await listUsers(credentials);
+      setAdminCredentials(credentials);
+      setAdminLoginForm({ username: '', password: '' });
+      setAdminLoginError(null);
+    } catch (err) {
+      if (err instanceof AdminRequestError && (err.status === 401 || err.status === 403)) {
+        setAdminLoginError('Неверные учетные данные администратора.');
+      } else {
+        setAdminLoginError(
+          err instanceof Error ? err.message : 'Не удалось выполнить вход. Попробуйте позже.',
+        );
+      }
+    } finally {
+      setAdminLoginLoading(false);
+    }
+  };
+
+  const handleAdminLogout = (message?: string) => {
+    setAdminCredentials(null);
+    setAdminLoginError(message ?? null);
+  };
+
+  const renderAdmin = () => {
+    if (!adminCredentials) {
+      return (
+        <main className="app__card app__card--admin">
+          <section className="admin-login">
+            <h2>Вход администратора</h2>
+            <p>
+              Укажите логин и пароль администратора, чтобы управлять профилями пользователей и
+              кодами инициализации.
+            </p>
+            <form className="admin__form admin-login__form" onSubmit={handleAdminLogin}>
+              <label className="admin__label">
+                Логин
+                <input
+                  type="text"
+                  value={adminLoginForm.username}
+                  onChange={(event) =>
+                    setAdminLoginForm((prev) => ({ ...prev, username: event.target.value }))
+                  }
+                  placeholder="например, admin"
+                  autoComplete="username"
+                  required
+                />
+              </label>
+              <label className="admin__label">
+                Пароль
+                <input
+                  type="password"
+                  value={adminLoginForm.password}
+                  onChange={(event) =>
+                    setAdminLoginForm((prev) => ({ ...prev, password: event.target.value }))
+                  }
+                  placeholder="пароль из конфигурации"
+                  autoComplete="current-password"
+                  required
+                />
+              </label>
+              <button className="app__button" type="submit" disabled={adminLoginLoading}>
+                {adminLoginLoading ? 'Проверка...' : 'Войти'}
+              </button>
+            </form>
+            {adminLoginError && <div className="app__error">{adminLoginError}</div>}
+          </section>
+        </main>
+      );
+    }
+
+    return (
+      <main className="app__card app__card--admin">
+        <div className="admin__auth-bar">
+          <span>
+            Администратор: <strong>{adminCredentials.username}</strong>
+          </span>
+          <button
+            type="button"
+            className="app__button app__secondary"
+            onClick={() => handleAdminLogout()}
+          >
+            Выйти
+          </button>
+        </div>
+        <AdminPanel auth={adminCredentials} onUnauthorized={handleAdminLogout} />
+      </main>
+    );
+  };
 
   const renderLogin = () => (
     <main className="app__card">
@@ -283,11 +400,7 @@ function App() {
         </nav>
       </header>
 
-      {activeTab === 'login' ? renderLogin() : (
-        <main className="app__card app__card--admin">
-          <AdminPanel />
-        </main>
-      )}
+      {activeTab === 'login' ? renderLogin() : renderAdmin()}
     </div>
   );
 }
