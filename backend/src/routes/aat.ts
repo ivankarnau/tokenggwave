@@ -1,32 +1,20 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ChallengeService } from '../services/challengeService';
 import { TokenVerifier } from '../services/tokenVerifier';
 import { SessionService } from '../services/sessionService';
 import { config } from '../config';
 
 const verifySchema = z.object({
   token_b64: z.string(),
-  challenge_ref: z.string(),
 });
 
 export const COOKIE_NAME = 'aat_session';
 
 export const createAatRouter = (
-  challenges: ChallengeService,
   verifier: TokenVerifier,
   sessions: SessionService,
 ) => {
   const router = Router();
-
-  router.post('/challenge', (_req, res) => {
-    const challenge = challenges.create();
-    res.json({
-      id: challenge.id,
-      challenge_id: challenge.challengeId,
-      ttl: config.challengeTtlSeconds,
-    });
-  });
 
   router.post('/verify', async (req, res) => {
     const parseResult = verifySchema.safeParse(req.body);
@@ -34,10 +22,7 @@ export const createAatRouter = (
       return res.status(400).json({ ok: false, err: 'bad_length' });
     }
 
-    const outcome = await verifier.verify(
-      parseResult.data.token_b64,
-      parseResult.data.challenge_ref,
-    );
+    const outcome = await verifier.verify(parseResult.data.token_b64);
 
     if (!outcome.ok) {
       return res.json(outcome);

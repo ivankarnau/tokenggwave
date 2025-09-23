@@ -1,10 +1,15 @@
 package com.echopass.aat
 
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.media.AudioManager
 import android.os.Bundle
-import android.util.Base64
-import android.view.inputmethod.EditorInfo
+import android.view.View
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.isGone
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
 import com.echopass.aat.aat.AATTokenBuilder
 import com.echopass.aat.audio.GGWaveBridge
 import com.echopass.aat.audio.TokenPlayer
@@ -12,7 +17,9 @@ import com.echopass.aat.databinding.ActivityMainBinding
 import com.echopass.aat.databinding.DialogProvisionBinding
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -20,6 +27,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var currentProfile: DeviceProfile
     private lateinit var tokenBuilder: AATTokenBuilder
     private lateinit var tokenPlayer: TokenPlayer
+
+    private val audioManager by lazy { getSystemService(AUDIO_SERVICE) as AudioManager }
+    private var waveAnimator: AnimatorSet? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,61 +42,92 @@ class MainActivity : AppCompatActivity() {
         tokenPlayer = TokenPlayer(SAMPLE_RATE)
 
         updateProfileUi(currentProfile)
+        binding.statusText.text = getString(R.string.status_idle)
 
-        binding.statusText.text = getString(R.string.challenge_hint)
-        binding.volumeSlider.addOnChangeListener { _, value, _ ->
-            binding.volumeLabel.text = "Громкость сигнала: ${value.roundToInt()}%"
-        }
-        binding.volumeSlider.value = 75f
-        binding.volumeLabel.text = "Громкость сигнала: 75%"
-
-        binding.playButton.setOnClickListener { playToken() }
+        binding.authorizeButton.setOnClickListener { launchAuthorizationFlow() }
         binding.manageProfileButton.setOnClickListener { showProvisioningDialog() }
-        binding.challengeEditText.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_GO) {
-                playToken()
-                true
-            } else {
-                false
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        waveAnimator?.cancel()
+    }
+
+    private fun launchAuthorizationFlow() {
+        binding.volumeWarning.isGone = true
+        if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            binding.volumeWarning.isVisible = true
+            Snackbar.make(binding.root, R.string.warning_volume, Snackbar.LENGTH_LONG).show()
+            return
+        }
+
+        binding.authorizeButton.isEnabled = false
+        binding.progressIndicator.isVisible = true
+        binding.statusText.text = getString(R.string.status_preparing)
+        setWaveAnimationActive(true)
+
+        lifecycleScope.launch {
+            try {
+                val tokenBytes = withContext(Dispatchers.Default) { tokenBuilder.buildToken() }
+                val waveform = withContext(Dispatchers.Default) {
+                    GGWaveBridge.encodeToken(
+                        tokenBytes,
+                        SAMPLE_RATE,
+                        GGWaveBridge.PROTOCOL_AUDIBLE_FAST,
+                        85,
+                    )
+                }
+
+                if (waveform.isEmpty()) {
+                    throw IllegalStateException(getString(R.string.status_error))
+                }
+
+                binding.statusText.text = getString(R.string.status_playing)
+                tokenPlayer.play(waveform, 0.9f)
+
+                binding.statusText.postDelayed({
+                    binding.statusText.text = getString(R.string.status_success)
+                }, 2400)
+            } catch (t: Throwable) {
+                showError(t.message ?: getString(R.string.status_error))
+            } finally {
+                binding.progressIndicator.isGone = true
+                binding.authorizeButton.isEnabled = true
+                setWaveAnimationActive(false)
             }
         }
     }
 
-    private fun playToken() {
-        val challengeInput = binding.challengeEditText.text?.toString().orEmpty()
-        val challenge = ChallengeParser.parse(challengeInput)
-        if (challenge == null) {
-            binding.challengeInputLayout.error = "Введите challenge (десятичный или HEX)"
-            return
-        }
-        binding.challengeInputLayout.error = null
+    private fun showError(message: String) {
+        binding.progressIndicator.isGone = true
+        binding.authorizeButton.isEnabled = true
+        binding.statusText.text = message
+        setWaveAnimationActive(false)
+        Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
+    }
 
-        binding.statusText.text = "Формируем токен..."
-        val token = tokenBuilder.buildToken(challenge)
-        val tokenB64 = Base64.encodeToString(token, Base64.NO_WRAP)
-        binding.lastToken.text = getString(R.string.last_token_label) + "\n" + tokenB64
-
-        try {
-            val ggwaveVolume = binding.volumeSlider.value.roundToInt().coerceIn(20, 100)
-            val samples = GGWaveBridge.encodeToken(
-                token,
-                SAMPLE_RATE,
-                GGWaveBridge.PROTOCOL_AUDIBLE_FAST,
-                ggwaveVolume,
-            )
-            if (samples.isEmpty()) {
-                binding.statusText.text = "Не удалось сформировать аудиосигнал"
-                return
+    private fun setWaveAnimationActive(active: Boolean) {
+        val illustration = binding.waveIllustration
+        if (active) {
+            if (waveAnimator == null) {
+                val scaleX = ObjectAnimator.ofFloat(illustration, View.SCALE_X, 1f, 1.08f, 1f)
+                val scaleY = ObjectAnimator.ofFloat(illustration, View.SCALE_Y, 1f, 1.08f, 1f)
+                val alpha = ObjectAnimator.ofFloat(illustration, View.ALPHA, 0.8f, 1f, 0.8f)
+                listOf(scaleX, scaleY, alpha).forEach {
+                    it.duration = 1600
+                    it.repeatCount = ObjectAnimator.INFINITE
+                    it.repeatMode = ObjectAnimator.RESTART
+                }
+                waveAnimator = AnimatorSet().apply { playTogether(scaleX, scaleY, alpha) }
             }
-            binding.statusText.text = "Воспроизводим сигнал (~2 сек)"
-            val gain = (binding.volumeSlider.value / 100f).coerceIn(0.2f, 1.0f)
-            tokenPlayer.play(samples, gain)
-            binding.statusText.postDelayed({
-                binding.statusText.text = "Готово. Если сайт не поймал токен — повторите."
-            }, 2500)
-        } catch (t: Throwable) {
-            binding.statusText.text = "Ошибка: ${t.message}"
-            Snackbar.make(binding.root, "Ошибка: ${t.message}", Snackbar.LENGTH_LONG).show()
+            if (waveAnimator?.isStarted != true) {
+                waveAnimator?.start()
+            }
+        } else {
+            waveAnimator?.cancel()
+            illustration.scaleX = 1f
+            illustration.scaleY = 1f
+            illustration.alpha = 0.9f
         }
     }
 
@@ -120,29 +161,21 @@ class MainActivity : AppCompatActivity() {
     private fun applyProfile(profile: DeviceProfile) {
         currentProfile = profile
         tokenBuilder = AATTokenBuilder(profile)
-        val seedB64 = Base64.encodeToString(profile.seed, Base64.NO_WRAP)
+        val seedB64 = android.util.Base64.encodeToString(profile.seed, android.util.Base64.NO_WRAP)
         deviceRepository.saveProfile(profile, seedB64)
         updateProfileUi(profile)
-        binding.statusText.text = getString(R.string.challenge_hint)
+        binding.statusText.text = getString(R.string.status_idle)
         Snackbar.make(
             binding.root,
-            getString(
-                R.string.profile_updated,
-                profile.displayName ?: profile.userId,
-            ),
+            getString(R.string.profile_updated, profile.displayName ?: profile.userId),
             Snackbar.LENGTH_LONG,
         ).show()
     }
 
     private fun updateProfileUi(profile: DeviceProfile) {
         val label = profile.displayName ?: profile.userId
-        binding.profileTitle.text = getString(R.string.profile_active, label)
-        binding.profileDetails.text = getString(
-            R.string.profile_scope,
-            profile.userId,
-            profile.kid.toLong(),
-            profile.scopeId.toLong(),
-        )
+        binding.profileTitle.text = label
+        binding.profileDetails.text = getString(R.string.profile_overview_secondary, label)
     }
 
     companion object {

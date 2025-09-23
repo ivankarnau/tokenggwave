@@ -1,11 +1,5 @@
 import axios from 'axios';
 
-export interface ChallengeResponse {
-  id: string;
-  challenge_id: number;
-  ttl: number;
-}
-
 export interface VerifyResponse {
   ok: boolean;
   userId?: string;
@@ -40,18 +34,9 @@ const api = axios.create({
   },
 });
 
-export const requestChallenge = async (): Promise<ChallengeResponse> => {
-  const { data } = await api.post<ChallengeResponse>('/aat/challenge');
-  return data;
-};
-
-export const verifyToken = async (
-  token_b64: string,
-  challenge_ref: string,
-): Promise<VerifyResponse> => {
+export const verifyToken = async (token_b64: string): Promise<VerifyResponse> => {
   const { data } = await api.post<VerifyResponse>('/aat/verify', {
     token_b64,
-    challenge_ref,
   });
   return data;
 };

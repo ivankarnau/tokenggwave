@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import ggwaveFactory from 'ggwave';
-import type { GgwaveModule } from 'ggwave';
+import { useCallback, useRef, useState } from "react";
 
+import type { GgwaveModule } from "ggwave";
+import { useGgwaveModule } from "../utils/ggwaveModule";
 export type ListenStatus = 'idle' | 'listening' | 'decoding' | 'error';
 
 export interface ListenOptions {
@@ -39,7 +39,7 @@ const decodeWithGgwave = (
   sampleRate: number,
 ): Uint8Array | null => {
   const params = module.getDefaultParameters();
-  params.payloadLength = 36;
+  params.payloadLength = 32;
   params.sampleRateInp = sampleRate;
   params.sampleRateOut = sampleRate;
   params.sampleRate = sampleRate;
@@ -59,27 +59,9 @@ const decodeWithGgwave = (
 };
 
 export const useSoundDecoder = (): UseSoundDecoderResult => {
-  const [module, setModule] = useState<GgwaveModule | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { module, error: moduleError } = useGgwaveModule();
   const [status, setStatus] = useState<ListenStatus>('idle');
   const abortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    ggwaveFactory()
-      .then((ggwave) => {
-        if (cancelled) return;
-        ggwave.disableLog?.();
-        setModule(ggwave);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const release = useCallback(() => {
     abortRef.current?.abort();
@@ -88,9 +70,9 @@ export const useSoundDecoder = (): UseSoundDecoderResult => {
   }, []);
 
   const listen = useCallback(
-    async ({ durationMs = 6000, onLevel }: ListenOptions): Promise<Uint8Array | null> => {
+    async ({ durationMs = 12000, onLevel }: ListenOptions): Promise<Uint8Array | null> => {
       if (!module) {
-        throw new Error('Движок GGWave еще не загружен');
+        throw new Error(moduleError ?? 'Движок GGWave еще не загружен');
       }
 
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -186,12 +168,12 @@ export const useSoundDecoder = (): UseSoundDecoderResult => {
         throw err;
       }
     },
-    [module],
+    [module, moduleError],
   );
 
   return {
-    ready: Boolean(module) && !error,
-    error,
+    ready: Boolean(module) && !moduleError,
+    error: moduleError,
     listen,
     release,
     status,

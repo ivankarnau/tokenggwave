@@ -7,9 +7,7 @@ import cookieParser from 'cookie-parser';
 import morgan from 'morgan';
 import rateLimit from 'express-rate-limit';
 import { config } from './config';
-import { ChallengeService } from './services/challengeService';
 import { ReplayCache } from './services/replayCache';
-import { ChallengeRateLimiter } from './services/challengeLimiter';
 import { UserRegistry } from './services/userRegistry';
 import { TokenVerifier } from './services/tokenVerifier';
 import { SessionService } from './services/sessionService';
@@ -46,28 +44,18 @@ const createApp = async () => {
   app.use(cookieParser(config.cookieSecret));
   app.use(morgan('combined'));
 
-  const challengeService = new ChallengeService(config.challengeTtlSeconds);
-  const antiReplayTtl = Math.max(120, config.slotSeconds * (config.windowSlots * 2 + 2));
+  const antiReplayTtl = Math.max(90, config.slotSeconds * (config.windowSlots * 2 + 2));
   const replayCache = new ReplayCache(antiReplayTtl);
-  const challengeLimiter = new ChallengeRateLimiter(
-    config.rateLimitPerChallenge,
-    config.challengeTtlSeconds,
-  );
   const userRegistry = new UserRegistry(config.storage.usersFile);
   await userRegistry.load();
-  const tokenVerifier = new TokenVerifier(
-    challengeService,
-    replayCache,
-    challengeLimiter,
-    userRegistry,
-  );
+  const tokenVerifier = new TokenVerifier(replayCache, userRegistry);
   const sessionService = new SessionService(config.sessionTtlSeconds);
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', time: Date.now() });
   });
 
-  app.use('/aat', createAatRouter(challengeService, tokenVerifier, sessionService));
+  app.use('/aat', createAatRouter(tokenVerifier, sessionService));
   app.use('/admin', createAdminRouter(userRegistry, config.scopeId, config.scopeType));
 
   const staticDir = path.resolve(__dirname, '../public');
