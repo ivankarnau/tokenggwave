@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MicLevelMeter } from './components/MicLevelMeter';
 import { AdminPanel } from './components/AdminPanel';
 import { useSoundDecoder } from './hooks/useSoundDecoder';
@@ -9,6 +9,8 @@ import { bytesToBase64 } from './utils/base64';
 import { formatChallengeDecimal, formatChallengeHex } from './utils/challenge';
 import type { ChallengeResponse } from './api/aat';
 import './App.css';
+
+const LISTEN_DURATION_MS = 6000;
 
 const decodeStatusLabel = (status: ListenStatus) => {
   switch (status) {
@@ -69,7 +71,7 @@ const useCountdown = (challenge: ChallengeResponse | null) => {
       setSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [challenge?.id]);
+  }, [challenge]);
 
   return seconds;
 };
@@ -78,12 +80,19 @@ function App() {
   const decoder = useSoundDecoder();
   const [flowStatus, setFlowStatus] = useState<FlowStatus>('idle');
   const [level, setLevel] = useState(0);
+  const [listenProgress, setListenProgress] = useState(0);
+  const [muteWarning, setMuteWarning] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [lastTokenBase64, setLastTokenBase64] = useState<string | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<'login' | 'admin'>('login');
+
+  const listenStartRef = useRef<number | null>(null);
+  const listenFrameRef = useRef<number | null>(null);
+  const listenDurationRef = useRef<number>(LISTEN_DURATION_MS);
+  const lowLevelTimerRef = useRef<number | null>(null);
 
   const countdown = useCountdown(challenge);
 
@@ -113,13 +122,18 @@ function App() {
     setError(null);
     setLastTokenBase64(null);
     setFlowStatus('preparing');
+    setMuteWarning(null);
+    setListenProgress(0);
     try {
       const challengeResponse = await requestChallenge();
       setChallenge(challengeResponse);
       setFlowStatus('listening');
+      listenDurationRef.current = LISTEN_DURATION_MS;
       const tokenBytes = await decoder.listen({
-        durationMs: 6000,
-        onLevel: setLevel,
+        durationMs: LISTEN_DURATION_MS,
+        onLevel: (value) => {
+          setLevel(value);
+        },
       });
       if (!tokenBytes) {
         setFlowStatus('idle');
@@ -148,6 +162,82 @@ function App() {
   };
 
   const activeChallenge = challenge && flowStatus !== 'idle' ? challenge : null;
+
+  useEffect(() => {
+    if (flowStatus === 'listening') {
+      listenStartRef.current = performance.now();
+      const updateProgress = () => {
+        if (!listenStartRef.current) {
+          return;
+        }
+        const elapsed = performance.now() - listenStartRef.current;
+        const progress = Math.min(1, elapsed / listenDurationRef.current);
+        setListenProgress(progress);
+        if (decoder.status === 'listening' && progress < 1) {
+          listenFrameRef.current = requestAnimationFrame(updateProgress);
+        }
+      };
+      listenFrameRef.current = requestAnimationFrame(updateProgress);
+      return () => {
+        if (listenFrameRef.current !== null) {
+          cancelAnimationFrame(listenFrameRef.current);
+          listenFrameRef.current = null;
+        }
+      };
+    }
+
+    listenStartRef.current = null;
+    if (listenFrameRef.current !== null) {
+      cancelAnimationFrame(listenFrameRef.current);
+      listenFrameRef.current = null;
+    }
+    if (flowStatus === 'decoding') {
+      setListenProgress(1);
+    } else {
+      setListenProgress(0);
+    }
+  }, [flowStatus, decoder.status]);
+
+  useEffect(() => {
+    if (flowStatus !== 'listening') {
+      if (lowLevelTimerRef.current !== null) {
+        window.clearTimeout(lowLevelTimerRef.current);
+        lowLevelTimerRef.current = null;
+      }
+      setMuteWarning(null);
+      return;
+    }
+
+    const threshold = 0.12;
+    if (level > threshold) {
+      if (lowLevelTimerRef.current !== null) {
+        window.clearTimeout(lowLevelTimerRef.current);
+        lowLevelTimerRef.current = null;
+      }
+      if (muteWarning) {
+        setMuteWarning(null);
+      }
+      return;
+    }
+
+    if (lowLevelTimerRef.current === null && !muteWarning) {
+      lowLevelTimerRef.current = window.setTimeout(() => {
+        setMuteWarning(
+          'Мы почти не слышим сигнал. Проверьте, что на телефоне включен звук и не подключены наушники.',
+        );
+        lowLevelTimerRef.current = null;
+      }, 1500);
+    }
+
+    return () => {
+      if (flowStatus !== 'listening' || level > threshold) {
+        if (lowLevelTimerRef.current !== null) {
+          window.clearTimeout(lowLevelTimerRef.current);
+          lowLevelTimerRef.current = null;
+        }
+      }
+    };
+  }, [level, flowStatus, muteWarning]);
 
   const renderLogin = () => (
     <main className="app__card">
@@ -179,7 +269,25 @@ function App() {
             <span>1. Нажмите кнопку «Войти по звуку».</span>
             <span>2. В приложении нажмите «Проиграть токен» и наведите динамик на микрофон.</span>
             <span>3. Дождитесь подтверждения входа, не отходите от ноутбука.</span>
+            <span>4. До старта убедитесь, что на телефоне включен звук и громкость не на нуле.</span>
             <MicLevelMeter level={level} active={decoder.status === 'listening'} />
+            {(flowStatus === 'listening' || flowStatus === 'decoding' || listenProgress > 0) && (
+              <div className="app__progress" role="status" aria-live="polite">
+                <div className="app__progress-bar">
+                  <div
+                    className="app__progress-fill"
+                    style={{ width: `${Math.round(listenProgress * 100)}%` }}
+                  />
+                </div>
+                <span className="app__progress-label">
+                  {flowStatus === 'listening'
+                    ? `Прослушиваем токен… ${Math.round(listenProgress * 100)}%`
+                    : flowStatus === 'decoding'
+                    ? 'Анализируем сигнал...'
+                    : 'Ожидание сигнала.'}
+                </span>
+              </div>
+            )}
           </div>
 
           {activeChallenge && (
@@ -209,6 +317,12 @@ function App() {
           )}
 
           {error && <div className="app__error">{error}</div>}
+
+          {muteWarning && flowStatus === 'listening' && (
+            <div className="app__warning" role="alert">
+              {muteWarning}
+            </div>
+          )}
 
           {session?.ok && (
             <p className="app__session">

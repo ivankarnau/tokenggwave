@@ -26,4 +26,9 @@ export default defineConfig({
   server: {
     port: 5173,
   },
+  // @ts-expect-error vitest config is added via plugin
+  test: {
+    environment: "node",
+    include: ["tests/**/*.test.ts"],
+  },
 });

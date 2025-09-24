@@ -25,7 +25,7 @@ export function AdminPanel() {
       setError(null);
       const response = await listUsers();
       setUsers(response.users);
-    } catch (err) {
+    } catch {
       setError('Не удалось загрузить список пользователей.');
     }
   };
@@ -66,7 +66,7 @@ export function AdminPanel() {
       await navigator.clipboard.writeText(code);
       setCopyMessage('Код скопирован. Вставьте его в мобильное приложение.');
       setTimeout(() => setCopyMessage(null), 3000);
-    } catch (err) {
+    } catch {
       setError('Не удалось скопировать код. Скопируйте вручную.');
     }
   };

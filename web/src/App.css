@@ -158,6 +158,31 @@
   gap: 0.6rem;
 }
 
+.app__progress {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+}
+
+.app__progress-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.35);
+  overflow: hidden;
+}
+
+.app__progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #38bdf8 0%, #2563eb 100%);
+  transition: width 0.15s ease;
+}
+
+.app__progress-label {
+  font-size: 0.75rem;
+  color: rgba(224, 242, 254, 0.85);
+}
+
 .app__challenge {
   background: rgba(59, 130, 246, 0.16);
   border-radius: 16px;
@@ -252,6 +277,15 @@
   padding: 0.9rem 1.1rem;
   color: #fee2e2;
   font-size: 0.9rem;
+}
+
+.app__warning {
+  background: rgba(250, 204, 21, 0.14);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 14px;
+  padding: 0.75rem 1rem;
+  color: #fef08a;
+  font-size: 0.85rem;
 }
 
 .admin {

@@ -3,10 +3,13 @@ package com.echopass.aat.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import kotlin.math.roundToInt
 
 class TokenPlayer(private val sampleRate: Int) {
-    fun play(samples: ShortArray, volume: Float = 1f) {
+    fun play(samples: ShortArray, volume: Float = 1f, onPlaybackCompleted: (() -> Unit)? = null) {
         if (samples.isEmpty()) return
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -35,18 +38,25 @@ class TokenPlayer(private val sampleRate: Int) {
         }
 
         track.write(scaled, 0, scaled.size)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             track.setVolume(1f)
         }
         track.setNotificationMarkerPosition(scaled.size)
-        track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
+        val completionHandler = Handler(Looper.getMainLooper())
+        val listener = object : AudioTrack.OnPlaybackPositionUpdateListener {
             override fun onMarkerReached(track: AudioTrack?) {
                 track?.stop()
                 track?.release()
+                onPlaybackCompleted?.let { completionHandler.post(it) }
             }
 
             override fun onPeriodicNotification(track: AudioTrack?) = Unit
-        })
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            track.setPlaybackPositionUpdateListener(listener, completionHandler)
+        } else {
+            track.setPlaybackPositionUpdateListener(listener)
+        }
         track.play()
     }
 }

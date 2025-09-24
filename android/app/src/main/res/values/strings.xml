@@ -18,4 +18,16 @@
     <string name="profile_dialog_save">Сохранить</string>
     <string name="profile_dialog_placeholder">Вставьте код вида eyJ1c2VySWQiOi...</string>
     <string name="profile_updated">Профиль обновлен: %1$s</string>
+    <string name="playback_progress_idle">Прогресс воспроизведения появится после старта.</string>
+    <string name="playback_progress_label">Прогресс воспроизведения: %1$d%%</string>
+    <string name="playback_progress_done">Проигрывание завершено.</string>
+    <string name="output_level_idle">Уровень громкости появится во время воспроизведения.</string>
+    <string name="output_level_label">Оценка громкости: %1$d%%</string>
+    <string name="warning_volume_muted_title">Громкость выключена</string>
+    <string name="warning_volume_muted_message">Похоже, системная громкость установлена в ноль. Повысить громкость перед запуском токена.</string>
+    <string name="warning_volume_muted_action">Показать ползунок громкости</string>
+    <string name="warning_volume_muted_status">Системная громкость выключена. Повышайте громкость и повторите попытку.</string>
+    <string name="warning_volume_adjusted">Системная громкость поднята до %1$d из %2$d. Убедитесь, что динамик не перекрыт.</string>
+    <string name="playback_running_status">Воспроизводим сигнал (~2 сек)</string>
+    <string name="playback_done_status">Готово. Если сайт не поймал токен — повторите.</string>
 </resources>

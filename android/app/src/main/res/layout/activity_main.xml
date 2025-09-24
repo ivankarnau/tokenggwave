@@ -133,6 +133,57 @@
             android:textSize="16sp" />
 
         <TextView
+            android:id="@+id/playbackProgressLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="@string/playback_progress_idle"
+            android:textColor="@color/on_surface"
+            android:textSize="13sp" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/playbackProgress"
+            style="@style/Widget.Material3.LinearProgressIndicator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:progress="0"
+            android:visibility="gone"
+            app:indeterminate="false"
+            app:trackThickness="8dp" />
+
+        <TextView
+            android:id="@+id/outputLevelLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/output_level_idle"
+            android:textColor="@color/on_surface"
+            android:textSize="13sp" />
+
+        <com.google.android.material.progressindicator.LinearProgressIndicator
+            android:id="@+id/outputLevelIndicator"
+            style="@style/Widget.Material3.LinearProgressIndicator"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:progress="0"
+            android:visibility="gone"
+            app:indeterminate="false"
+            app:trackThickness="8dp" />
+
+        <TextView
+            android:id="@+id/volumeWarning"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_volume_warning"
+            android:padding="12dp"
+            android:textColor="@color/on_surface"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <TextView
             android:id="@+id/statusText"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
